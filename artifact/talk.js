@@ -505,7 +505,19 @@ function profileBlocks(p) {
   ];
 }
 
-function sessionBlocks(s) {
+/** 카드 이미지를 Word 에 넣을 수 있게 JPEG 으로 바꾼다 (긴 변 1400px 까지). */
+async function docxPicture(image) {
+  const bmp = await createImageBitmap(await cardBlob(image));
+  const k = Math.min(1, 1400 / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); // 투명한 곳은 흰 종이색으로
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  const blob = await new Promise((done) => c.toBlob(done, "image/jpeg", 0.9));
+  return { key: image.id, bytes: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height };
+}
+
+function sessionBlocks(s, pics = new Map()) {
   const people = poolMap(), here = s.people.map((u) => people.get(u)).filter(Boolean), fgd = s.mode === "fgd";
   const insight = s.turns.filter((t) => t.kind === "summary").pop();
   const asked = s.turns.filter((t) => t.kind === "q").length;
@@ -531,7 +543,7 @@ function sessionBlocks(s) {
   for (const t of s.turns) {
     if (t.kind === "memo" || t.kind === "summary") continue;
     if (t.round && t.round !== round) { round = t.round; out.push({ s: "H2", text: `라운드 ${round}` }); }
-    if (t.kind === "card") out.push({ s: "Ask", keep: true, runs: [{ text: "보여 준 카드   ", b: true, color: makeDocx.ACCENT }, { text: t.card.title, b: true }] }, { text: t.card.body }, t.card.image && { s: "Label", text: "(이미지가 함께 제시됨)" });
+    if (t.kind === "card") out.push({ s: "Ask", keep: true, runs: [{ text: "보여 준 카드   ", b: true, color: makeDocx.ACCENT }, { text: t.card.title, b: true }] }, { text: t.card.body }, t.card.image && (pics.has(t.card.image.id) ? { image: pics.get(t.card.image.id), alt: `카드 이미지: ${t.card.title}` } : { s: "Label", text: "(이미지가 함께 제시됐으나 문서에는 넣지 못했습니다)" }));
     else if (t.kind !== "q") out.push(...said(t));
     else out.push({ s: "Ask", keep: true, runs: [{ text: t.who === "mod" ? "AI 사회자   " : "질문   ", b: true, color: makeDocx.ACCENT }, { text: t.ja, ja: t.who === "mod" }] }, t.ko && { s: "Ko", text: t.ko });
   }
@@ -549,7 +561,13 @@ async function exportDocx(prefix) {
   const who = poolMap().get(s.people[0]) || {};
   const name = `${s.mode === "fgd" ? "FGD_" + String(s.topic).slice(0, 30) : "인터뷰_" + (who.yomi || who.name || "")}_${String(s.created).slice(0, 10)}.docx`.replace(/[\\/:*?"<>|]/g, " ");
   try {
-    await downloads.save({ filename: name, data: makeDocx(sessionBlocks(s)) });
+    const pics = new Map(); // 보여 준 카드의 이미지. 못 읽은 것은 빼고 글만 넣는다
+    for (const t of s.turns) {
+      if (t.kind !== "card" || !t.card.image || pics.has(t.card.image.id)) continue;
+      const pic = await docxPicture(t.card.image).catch(() => null);
+      if (pic) pics.set(pic.key, pic);
+    }
+    await downloads.save({ filename: name, data: makeDocx(sessionBlocks(s, pics)) });
     note.textContent = "Word 문서로 저장했습니다.";
   } catch (e) {
     const code = e && e.code;

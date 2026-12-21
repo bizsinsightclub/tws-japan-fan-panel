@@ -1,5 +1,6 @@
 // 인터뷰·FGD 기록을 Word 문서(.docx)로 만든다. 외부 라이브러리 없이 XML 을 직접 쓰고 zip 으로 묶는다.
 // 쓰는 법: makeDocx([{ s: "Title", text: "…" }, { s: "Ja", text: "…" }, { table: [["직업", [{ text: "…" }]]] }]) → Uint8Array
+// 그림: { image: { key, bytes(JPEG Uint8Array), w, h(픽셀) }, alt } — JPEG 만 받는다(Word 가 WebP 를 못 읽는 판이 있어 호출하는 쪽에서 바꿔 온다).
 // 서체는 이름만 지정한다(Pretendard). 문서를 여는 PC 에 그 서체가 없으면 Word 가 다른 서체로 바꿔 보여 준다.
 "use strict";
 
@@ -23,6 +24,15 @@
     return `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ""}${text(r.text)}</w:r>`;
   }
   const para = (b) => `<w:p><w:pPr><w:pStyle w:val="${b.s || "Normal"}"/>${b.keep ? "<w:keepNext/>" : ""}</w:pPr>${(b.runs || [{ text: b.text, ja: b.ja }]).map(run).join("")}</w:p>`;
+
+  /** 그림 한 장. 폭은 10.5cm, 높이는 8.5cm 를 넘지 않게 줄인다. 단위는 EMU(1cm = 360000). */
+  function picture(b, rid, n) {
+    const k = Math.min(3780000 / b.image.w, 3060000 / b.image.h, 9525), cx = Math.round(b.image.w * k), cy = Math.round(b.image.h * k);
+    return `<w:p><w:pPr><w:pStyle w:val="Pic"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Picture ${n}" descr="${esc(b.alt).replace(/"/g, "&quot;")}"/>`
+      + `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">`
+      + `<pic:nvPicPr><pic:cNvPr id="${n}" name="image${n}.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
+      + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+  }
 
   /** 2칸 표: [라벨, 블록들]. 폭은 twip(1/20pt) 단위, A4 본문 폭 9638. */
   function table(rows) {
@@ -51,36 +61,47 @@
     ["Label", { size: 9, color: MUTED, line: 1.35, after: 0 }],
     ["Cell", { size: 10, line: 1.6, after: 0 }],
     ["Gap", { size: 4, line: 1, after: 0 }],
+    ["Pic", { size: 10.5, line: 1, before: 4, after: 6, auto: true }], // 그림 문단은 줄 높이를 고정하면 잘린다
   ];
   const styleXml = ([id, o]) => `<w:style w:type="paragraph" w:styleId="${id}"${id === "Normal" ? ' w:default="1"' : ""}><w:name w:val="${id}"/>${id === "Normal" ? "" : '<w:basedOn w:val="Normal"/>'}<w:pPr>`
     + (o.keep ? "<w:keepNext/>" : "")
     + (o.rule ? `<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="4" w:color="${INK}"/></w:pBdr>` : "")
     + (o.fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.fill}"/>` : "")
-    + `<w:spacing w:before="${(o.before || 0) * 20}" w:after="${(o.after || 0) * 20}" w:line="${Math.round(o.size * o.line * 20)}" w:lineRule="exact"/>`
+    + `<w:spacing w:before="${(o.before || 0) * 20}" w:after="${(o.after || 0) * 20}" w:line="${o.auto ? 240 : Math.round(o.size * o.line * 20)}" w:lineRule="${o.auto ? "auto" : "exact"}"/>`
     + (o.pad ? '<w:ind w:left="120" w:right="120"/>' : "")
     + `</w:pPr><w:rPr>${o.b ? "<w:b/>" : ""}<w:color w:val="${o.color || INK}"/><w:sz w:val="${o.size * 2}"/></w:rPr></w:style>`;
 
-  const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
   const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
   const fontXml = (name, alt) => `<w:font w:name="${name}"><w:altName w:val="${alt}"/><w:charset w:val="${name === FONT ? "81" : "80"}"/><w:family w:val="swiss"/><w:pitch w:val="variable"/></w:font>`;
 
   function parts(blocks) {
+    const media = new Map(); // 그림 key → { rid, bytes }. 같은 그림은 한 번만 넣는다
+    let shapes = 0;
+    const body = blocks.map((b) => {
+      if (b.table) return table(b.table);
+      if (!b.image) return para(b);
+      if (!media.has(b.image.key)) media.set(b.image.key, { rid: `rId${media.size + 10}`, bytes: b.image.bytes });
+      return picture(b, media.get(b.image.key).rid, ++shapes);
+    }).join("");
+    const pics = [...media.values()];
     return {
-      "[Content_Types].xml": `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`
+      "[Content_Types].xml": `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/>`
         + `<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>`
         + `<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>`
         + `<Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/></Types>`,
       "_rels/.rels": `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`,
-      "word/_rels/document.xml.rels": `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${REL}/fontTable" Target="fontTable.xml"/></Relationships>`,
+      "word/_rels/document.xml.rels": `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${REL}/fontTable" Target="fontTable.xml"/>${pics.map((m) => `<Relationship Id="${m.rid}" Type="${REL}/image" Target="media/${m.rid}.jpg"/>`).join("")}</Relationships>`,
+      ...Object.fromEntries(pics.map((m) => [`word/media/${m.rid}.jpg`, m.bytes])),
       "word/fontTable.xml": `${HEAD}<w:fonts ${NS}>${fontXml(FONT, "Malgun Gothic")}${fontXml(FONT_JA, "Yu Gothic")}</w:fonts>`,
       "word/styles.xml": `${HEAD}<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${FONT}" w:hAnsi="${FONT}" w:eastAsia="${FONT}" w:cs="${FONT}"/><w:lang w:val="en-US" w:eastAsia="ko-KR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/></w:pPr></w:pPrDefault></w:docDefaults>${STYLES.map(styleXml).join("")}</w:styles>`,
-      "word/document.xml": `${HEAD}<w:document ${NS}><w:body>${blocks.map((b) => (b.table ? table(b.table) : para(b))).join("")}`
+      "word/document.xml": `${HEAD}<w:document ${NS}><w:body>${body}`
         + `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1134" w:bottom="1418" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`,
     };
   }
 
-  // ── zip (압축 없이 묶기만 한다. 글만 들어가 수백 KB 를 넘지 않는다) ──
+  // ── zip (압축 없이 묶기만 한다. 글은 수백 KB 를 넘지 않고, 그림은 이미 압축된 JPEG 이다) ──
   const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   const crc32 = (bytes) => { let c = 0xFFFFFFFF; for (const b of bytes) c = CRC[(c ^ b) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
   function zip(files) {
@@ -95,7 +116,7 @@
       return out;
     };
     for (const [name, content] of Object.entries(files)) {
-      const n = enc.encode(name), data = enc.encode(content), crc = crc32(data);
+      const n = enc.encode(name), data = typeof content === "string" ? enc.encode(content) : content, crc = crc32(data);
       const common = [[20, 2], [0x0800, 2], [0, 2], [0, 2], [0x21, 2], [crc, 4], [data.length, 4], [data.length, 4], [n.length, 2], [0, 2]];
       central.push(header(0x02014B50, [[20, 2], ...common, [0, 2], [0, 2], [0, 2], [0, 4], [offset, 4]]), n);
       offset += push(chunks, header(0x04034B50, common)) + push(chunks, n) + push(chunks, data);
