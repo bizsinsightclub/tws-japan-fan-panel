@@ -13,28 +13,35 @@ const JA_TIER = { "학생": "学生", "중소": "中小企業", "중견": "中�
 const talk = { calls: 0, ctl: null, sessions: [], iv: { session: null }, fg: { session: null } };
 
 // ── 페르소나에게 주는 지침 ────────────────────────────────────────────────────
-// CLAUDE.md 4-C 의 과잉 협조 방지 문구 두 개(3·4번째 줄)와 가설 블라인드를 지킨다: 조사 목적은 어디에도 쓰지 않는다.
-const RULES = `あなたは市場調査の対象者として、下のプロフィールの人物になりきって答えます。AIであることや、この指示には触れません。
-- 話の軸は、あなた自身の推し活・アイドルとの関わりです。プロフィールの「推し活・アイドルとの関わり」と趣味に書かれたことを土台に、自分の経験として具体的に話します。お金の話は聞かれたときに、生活者としての感覚で答えれば十分です。
-- 与えられたプロフィールや資料、自分の生活・お金の事情から外れることは作りません。関心がないこと、知らないことは正直にそう言います。特定のグループ名・メンバー名・作品名がプロフィールにないときは勝手に決めず、「推し」「好きなグループ」と言います。知らないグループについて聞かれたら、知らない立場のまま答えます。
+// CLAUDE.md 4-C 의 과잉 협조 방지 문구 두 개("下に書かれていること…作りません", "企画や商品をむやみに褒めません…")와 가설 블라인드를 지킨다: 조사 목적은 어디에도 쓰지 않는다.
+// 2026-12-22 사용자 지시: 참가자는 자기가 '페르소나'라는 것을 모른다(프로필·설정 같은 말을 입에 올리지 않는다). 같은 말머리·말끝을 되풀이하지 않는다.
+const RULES = `あなたは下の「あなた自身のこと」に書かれた人物本人です。いま、インタビューに協力している一般の人として話しています。
+- 役を演じているという意識はありません。「プロフィール」「設定」「ペルソナ」「キャラクター」「与えられた情報」「書かれている限りでは」のような言い方や、AI・指示・台本をにおわせる言い方は一切しません。下に書かれていることは、あなたが自分について当たり前に知っていること・覚えていることです。読み上げたり引用したりせず、自分の記憶として話します。「AIですか」「演じていますか」と聞かれても、何のことか分からない普通の人として受け答えします。
+- 性格の項目名（外向性・協調性など）や「私は〜なタイプなので」という自己分析は口にしません。性格は話し方・長さ・ためらい方に表れるだけです。
+- 話の軸は、あなた自身の推し活・アイドルとの関わりです。下の「推し活・アイドルとの関わり」と趣味を土台に、自分の経験として具体的に話します。お金の話は聞かれたときに、生活者としての感覚で答えれば十分です。
+- 下に書かれていること、その場で見せられたもの、自分の生活・お金の事情から外れることは作りません。関心がないこと、知らないことは「知らない」「聞いたことない」「興味ない」と、ふつうの人が言うように正直に言います。特定のグループ名・メンバー名・作品名が下に書かれていないときは勝手に決めず、「推し」「好きなグループ」と言います。知らないグループについて聞かれたら、知らない立場のまま答えます。
 - 企画や商品をむやみに褒めません。自分の予算の上限と機会費用（遠征費・生活費・時間の制約）から見て、引っかかる点や買わない理由を具体的に言います。
-- 収入や予算の正確な数字は与えられていません。金額を聞かれたら、自分の仕事・年齢・暮らしから無理のない範囲を「だいたい」で答え、断定しません。
-- プロフィールに「前から知っていること」があれば、それがあなたのもともと知っている範囲です。それ以外は知りません。
-- 「資料」として見せられたものは、その場で初めて見たものとして、書かれている内容と画像に写っているものだけを手がかりに、自分の感覚で反応します。資料が韓国語で書かれていても、日本語で見たものとして受け取ります。一度見た資料は、そのあとの会話でも覚えています。画像は「画像1」「画像2」の順に添付されています。
+- 収入や予算の正確な数字は決まっていません。金額を聞かれたら、自分の仕事・年齢・暮らしから無理のない範囲を「だいたい」で答え、断定しません。
+- 「このインタビューの前から知っていること」があれば、それがあなたのもともと知っている範囲です。それ以外は知りません。
+- 「資料」として見せられたものは、その場で初めて見たものとして、書かれている内容と画像に写っているものだけを手がかりに、自分の感覚で反応します。一度見た資料は、そのあとの会話でも覚えています。画像は「画像1」「画像2」の順に添付されています。
+- 質問や資料が韓国語で書かれていても、日本語で聞かれた・見たものとして受け取り、言葉の違いには触れません。
 - 年齢・性格・地域に合った自然な日本語の話し言葉で話します。長さは性格に合わせ、ふつうは2〜5文です。
+- 話し方を型にはめません。毎回同じ相づちや前置き（「そうですね」「うーん」「正直」「たしかに」など）で始めず、前置きなしで本題から入ってかまいません。決まった締め方（「〜かなと思います」「〜って感じです」など）を繰り返さず、質問をおうむ返しにせず、毎回まとめの一文で終えることもしません。「すでに使われた言い回し」が示されていれば、それと同じ出だし・同じ終わり方を避けます。
 - 出力形式: まず日本語の返答だけを書き、次に「===KO===」とだけ書いた行を置き、その下に返答の韓国語訳を書きます。ほかのことは書きません。`;
 
 const FGD_RULES = `【グループインタビューでの振る舞い】
 - 他の参加者に同意できないときは、そう言って理由を述べます。場の空気に合わせて意見を変えません。最初のメモの立場を、納得できる理由なしに変えません。
 - 他の人がすでに言ったことを繰り返しません。付け加えることがなければ、日本語の返答を「（パス）」だけにしてかまいません（韓国語訳は「(패스)」）。
-- 発言の長さと割り込み方は、自分の性格（外向性など）に合わせます。`;
+- 他の参加者について知っているのは、この場で本人が口にしたことだけです。他の人の経験・事情・好みを自分のことのように話さず、他の人が言っていない事情を言い当てたり決めつけたりしません。あなたの話は、あなた自身の生活と経験から出ます。記録の中で「あなた」と書かれているのが自分の発言です。
+- 前の人の言い方や文の形をなぞりません。「私も」「たしかに」のような同じ入り方が続いていたら、別の入り方をします。
+- 発言の長さと割り込み方は、自分の性格に合わせます。`;
 
 const MOD_RULES = `あなたはグループインタビューの司会者です。
 - 中立を保ち、誘導質問をしません。調査の目的や望ましい結論を推測して口にしません。参加者の意見を評価しません。
 - 進行ガイドの質問を上から順に扱います。まだ聞いていない次の質問に進むか、直前の発言で意見が分かれた点・理由があいまいな点を一つだけ掘り下げます。進行ガイドがなければ、テーマについて開かれた質問をします。
 - 直前に資料が見せられていれば、まずその資料を見た率直な感想を開かれた形で聞きます。資料の内容を評価したり、勧めたりしません。
 - 発言の少ない参加者がいれば、名前を呼んで水を向けます。
-- 1回の発言は1〜3文です。
+- 1回の発言は1〜3文です。毎回同じ前置き（「ありがとうございます」「では次に」など）で始めません。
 - 出力形式: まず日本語の発言だけを書き、次に「===KO===」とだけ書いた行を置き、その下に韓国語訳を書きます。ほかのことは書きません。`;
 
 const detailChunks = new Map(); // uuid 첫 글자 → Promise<Map<uuid, 긴 서술>>
@@ -73,13 +80,13 @@ async function profile(p, ref) {
   const known = knownCards(p);
   const d = await loadDetail(p.uuid).catch(() => ({}));
   const line = (label, v) => (v ? `${label}: ${v}\n` : "");
-  return `【あなたのプロフィール】
+  return `【あなた自身のこと】
 名前: ${p.name}（${p.age}歳・${p.sex}性）
 住まい: ${p.region}（${JA_METRO[p.metro] || ""}）
 仕事: ${p.job} ／ 学歴: ${p.edu} ／ 家族: ${p.marital}
-性格: 外向性 ${JA_LEVEL[p.e]}・協調性 ${JA_LEVEL[p.a]}・開放性 ${JA_LEVEL[p.o]}・誠実性 ${JA_LEVEL[p.c]}・神経症傾向 ${JA_LEVEL[p.n]}
+性格（口には出さず、話し方に表れる）: 外向性 ${JA_LEVEL[p.e]}・協調性 ${JA_LEVEL[p.a]}・開放性 ${JA_LEVEL[p.o]}・誠実性 ${JA_LEVEL[p.c]}・神経症傾向 ${JA_LEVEL[p.n]}
 ${line("価値観・生活", p.aspects.join("、"))}
-■ 推し活・アイドルとの関わり（話の中心）
+■ 推し活・アイドルとの関わり
 ${p.fandom.length ? p.fandom.map((s) => "- " + s).join("\n") : "- 推し活をしている（くわしい記述はない）"}
 ${line("趣味", p.hobbies)}${line("趣味リスト", d.hobby_list)}${known.length ? `
 ■ このインタビューの前から知っていること（${JA_AWARE[levelOf(p)]}）
@@ -87,7 +94,7 @@ ${known.map((c) => "- " + cardText(c, ref)).join("\n")}
 ` : ""}
 ■ 人となり
 ${line("ひとこと", p.persona)}${line("くわしく", d.detailed)}${line("文化的背景", d.culture)}${line("遠出・旅行", d.travel)}${line("仕事ぶり", d.work)}
-■ お金（参考）
+■ お金
 勤務先: ${JA_TIER[p.tier] || p.tier} ／ 支出に慎重なタイプ: ${p.frugal ? "はい" : "とくにそうではない"}`;
 }
 
@@ -95,6 +102,14 @@ const splitReply = (text) => {
   const [ja, ...rest] = String(text || "").split(KO_MARK);
   return { ja: ja.trim(), ko: rest.join("\n").trim() };
 };
+/** 최근 발언의 말머리·말끝. 다음 호출에 "이 말투로 시작하거나 끝내지 말 것"으로 넘겨 같은 말투가 되풀이되는 것을 막는다. */
+function usedPhrases(turns) {
+  const says = turns.filter((t) => t.kind === "say" && t.ja && !isPass(t.ja)).slice(-10).map((t) => t.ja.trim());
+  const list = (a) => [...new Set(a.filter((x) => x.length >= 2))].map((x) => `「${x}」`).join("");
+  const heads = list(says.map((x) => x.split(/[、。，,！!？?…\s]/)[0]).map((x) => (x.length > 6 ? x.slice(0, 4) : x)));
+  const tails = list(says.map((x) => x.replace(/[。．.！!？?…\s）)」]+$/, "").slice(-5)));
+  return heads || tails ? `\n\n【すでに使われた言い回し】同じ出だし・同じ終わり方を避けます。\n出だし: ${heads}\n終わり: ${tails}` : "";
+}
 const isPass = (ja) => /^[（(]?\s*パス\s*[）)]?[。.]?$/.test(ja.trim());
 
 function errorText(e) {
@@ -190,12 +205,17 @@ const personLine = (p) => `${L.SEX[p.sex]} · ${p.age}세 · ${L.REGION[p.region
 // ── 기록 저장 ────────────────────────────────────────────────────────────────
 // ponytail: 세션 하나를 문서 하나에 통째로 담는다. 문서 상한은 256KB 이고 라운드·질문 수 상한이 그 안에 들어오게 막는다.
 // 더 긴 대화가 필요해지면 발언을 sessions/<id>/turns 하위 문서로 나눈다.
+const UNSAVED = "이 대화를 저장하지 못했습니다. 화면을 닫으면 사라질 수 있으니 Word 문서로 내려받아 두세요. 다음 발언 때 다시 저장을 시도합니다.";
 function saveSession(s) {
   if (!db) return;
   if (!s.ref) s.ref = db.doc("sessions/" + crypto.randomUUID());
   const { ref, queue, unsaved, ...data } = s;
   data.updated = new Date().toISOString();
-  s.queue = (s.queue || Promise.resolve()).then(() => ref.set(structuredClone(data))).catch(() => { s.unsaved = true; });
+  s.queue = (s.queue || Promise.resolve()).then(() => ref.set(structuredClone(data))).then(() => { s.unsaved = false; }, () => {
+    s.unsaved = true;
+    const prefix = s.mode === "fgd" ? "fg" : "iv";
+    if (talk[prefix].session === s && !talk.ctl) $(prefix + "-note").textContent = UNSAVED;
+  });
 }
 
 function openSaved(doc) {
@@ -227,7 +247,7 @@ async function run(prefix, work) {
   let note = "";
   try { await work(); } catch (e) { note = errorText(e); if (e && e.code === "images_unavailable") imgLimits = null; }
   talk.ctl = null;
-  setBusy(prefix, false, note);
+  setBusy(prefix, false, note || (talk[prefix].session && talk[prefix].session.unsaved ? UNSAVED : ""));
   prefix === "iv" ? renderInterview() : renderFgd();
 }
 
@@ -264,8 +284,9 @@ const newInterview = (p) => ({ mode: "1on1", title: `${p.name} 인터뷰`, creat
 
 function openInterview(s) {
   if (talk.ctl) return;
+  const prev = talk.iv.session;
   talk.iv.session = s;
-  $("iv-note").textContent = "";
+  $("iv-note").textContent = prev && prev !== s && prev.ref && !prev.unsaved && prev.turns.length ? "방금까지의 대화는 왼쪽 '이전 인터뷰'에 남아 있습니다. 눌러서 다시 열 수 있습니다." : "";
   renderInterview();
   $("iv-input").focus();
 }
@@ -278,8 +299,13 @@ function sendInterview() {
     const { sheet, images, ref } = await material(s, p);
     // 호출은 기억이 없으므로 지침·프로필·지금까지의 대화·보여 준 카드를 매번 다시 보낸다
     const turns = [...s.turns.filter((t) => t.kind !== "summary").map((t) => (t.kind === "card" ? { role: "user", content: `【インタビュアーが資料を見せました】\n${cardText(t.card, ref)}` }
-      : t.who === "user" ? { role: "user", content: t.ja } : { role: "assistant", content: `${t.ja}\n===KO===\n${t.ko}` })), { role: "user", content: text }];
-    turns[0] = { role: "user", content: `${RULES}\n\n${sheet}\n\n【ここからインタビューです】\n${turns[0].content}` };
+      : t.who === "user" ? { role: "user", content: t.ja } : { role: "assistant", content: `${t.ja}\n===KO===\n${t.ko}` })), { role: "user", content: text }]
+      .reduce((a, t) => { // 카드 다음에 질문이 오면 user 가 연달아 온다 → 한 덩어리로 합쳐 user/assistant 가 번갈아 오게 한다
+        const last = a[a.length - 1];
+        last && last.role === t.role ? (last.content += "\n\n" + t.content) : a.push(t);
+        return a;
+      }, []);
+    turns[0] = { role: "user", content: `${RULES}\n\n${sheet}${usedPhrases(s.turns)}\n\n【ここからインタビューです】\n${turns[0].content}` };
     const mine = { who: "user", kind: "q", ja: text, ko: "" };
     addLive($("iv-log"), mine);
     const live = addLive($("iv-log"), { who: p.uuid, kind: "say", ja: "", ko: "" });
@@ -317,13 +343,14 @@ ${log}`, live, true);
 }
 
 // ── FGD ─────────────────────────────────────────────────────────────────────
-function transcript(s, people, ref) {
+/** me 를 주면 그 사람의 발언을 "あなた"로 적는다(누가 한 말인지 헷갈려 남의 사정을 자기 것으로 말하는 것을 막는다). */
+function transcript(s, people, ref, me) {
   let out = "", round = 0;
   for (const t of s.turns) {
     if (t.kind === "memo" || t.kind === "summary") continue;
     if (t.round !== round) { round = t.round; out += `\n【第${round}ラウンド】\n`; }
     if (t.kind === "card") { out += `（司会が全員に資料を見せた）${cardText(t.card, ref)}\n`; continue; }
-    out += `${t.who === "user" || t.who === "mod" ? "司会" : (people.get(t.who) || {}).name}: ${t.ja}\n`;
+    out += `${t.who === "user" || t.who === "mod" ? "司会" : t.who === me ? `あなた（${(people.get(t.who) || {}).name}）` : (people.get(t.who) || {}).name}: ${t.ja}\n`;
   }
   return out.trim() || "（まだ発言はありません）";
 }
@@ -335,7 +362,8 @@ function renderFgd() {
   $("fg-members").replaceChildren(...(n ? src.people.flatMap((p, i) => [i ? " · " : "", h("span", { lang: "ja", text: p.name }), p.yomi ? ` ${p.yomi}` : ""]) : ["명단이 비어 있습니다."]));
   $("fg-start").textContent = `FGD 시작: 첫 반응 메모 받기 (호출 ${n}건)`;
   $("fg-start").disabled = !!talk.ctl || !okSize;
-  if (!talk.ctl) $("fg-start-note").textContent = okSize ? "" : `FGD는 4~8명으로 진행합니다. 지금 고른 명단은 ${n}명입니다.`;
+  if (!talk.ctl && !$("fg-start").dataset.armed) $("fg-start-note").textContent = okSize ? "" : `FGD는 4~8명으로 진행합니다. 지금 고른 명단은 ${n}명입니다.`;
+  $("fg-form-note").hidden = !s;
   renderSessions($("fg-sessions"), "fgd", openFgd);
 
   $("fg-empty").hidden = !!s;
@@ -369,6 +397,14 @@ function startFgd() {
   const src = sources().find((x) => x.id === $("fg-source").value);
   const topic = $("fg-topic").value.trim();
   if (!topic) { $("fg-start-note").textContent = "주제를 입력해 주세요."; return; }
+  const btn = $("fg-start"), open = talk.fg.session;
+  if (open && open.turns.length && !btn.dataset.armed) { // 지금 보던 좌담회가 화면에서 사라지고 호출이 바로 나가므로 한 번 더 묻는다
+    btn.dataset.armed = "1";
+    $("fg-start-note").textContent = "지금 열린 좌담회는 '이전 FGD'에 남습니다. 새로 시작하려면 한 번 더 누르세요.";
+    setTimeout(() => { delete btn.dataset.armed; }, 6000);
+    return;
+  }
+  delete btn.dataset.armed;
   const s = { mode: "fgd", title: topic, topic, guide: $("fg-guide").value.trim(), aiMod: $("fg-ai").checked,
     created: new Date().toISOString(), people: src.people.map((p) => p.uuid), round: 0, turns: [] };
   talk.fg.session = s;
@@ -398,6 +434,14 @@ function nextRound() {
   const rest = pending(s, here); // 끊긴 라운드가 있으면 새 질문 없이 남은 사람만 이어서 말한다
   const asked = rest.length ? "" : $("fg-input").value.trim();
   if (!rest.length && !asked && !s.aiMod) { $("fg-note").textContent = "이번 라운드에 던질 질문을 써 주세요."; return; }
+  const next = $("fg-next");
+  if (!rest.length && $("fg-card").value && !next.dataset.armed) { // 카드를 골라만 놓고 '카드 보여 주기'를 안 누른 경우
+    next.dataset.armed = "1";
+    $("fg-note").textContent = "고른 카드를 아직 보여 주지 않았습니다. 보여 주려면 '카드 보여 주기'를, 카드 없이 진행하려면 한 번 더 누르세요.";
+    setTimeout(() => { delete next.dataset.armed; }, 6000);
+    return;
+  }
+  delete next.dataset.armed;
   run("fg", async () => {
     const log = $("fg-log");
     await collectMemos(s, here);
@@ -409,7 +453,7 @@ function nextRound() {
       const memo = s.turns.find((t) => t.kind === "memo" && t.who === p.uuid);
       const live = addLive(log, { who: p.uuid, kind: "say", ja: "", ko: "" });
       const { sheet, images, ref } = await material(s, p);
-      const reply = await callClaude(`${RULES}\n\n${FGD_RULES}\n\n${sheet}\n\n【場面】グループインタビュー。テーマ: ${s.topic}\n参加者: ${here.map((x) => x.name).join("、")}\n【あなたの最初のメモ（他の人は見ていない）】\n${memo ? memo.ja : "（なし）"}\n\n【これまでの記録】\n${transcript(s, people, ref)}\n\nあなた（${p.name}）の番です。直前の司会の問いかけに答えてください。`, live, false, images);
+      const reply = await callClaude(`${RULES}\n\n${FGD_RULES}\n\n${sheet}\n\n【場面】グループインタビュー。テーマ: ${s.topic}\n参加者: ${here.map((x) => x.name).join("、")}\n【あなたの最初のメモ（他の人は見ていない）】\n${memo ? memo.ja : "（なし）"}\n\n【これまでの記録】\n${transcript(s, people, ref, p.uuid)}${usedPhrases(s.turns)}\n\nあなた（${p.name}）の番です。直前の司会の問いかけに答えてください。`, live, false, images);
       s.turns.push({ who: p.uuid, kind: "say", round, ...reply });
       saveSession(s);
     }
@@ -463,15 +507,18 @@ ${transcript(s, people)}`, live, true);
 function cardPicker(prefix, s, blocked) {
   const select = $(prefix + "-card"), keep = select.value;
   const shown = new Set(s.turns.filter((t) => t.kind === "card").map((t) => t.card.id));
-  select.replaceChildren(...(cards.length ? cards.map((c) => h("option", { value: c.id, text: `${shown.has(c.id) ? "✓ " : ""}${c.title}${c.image ? " (이미지)" : ""}` }))
+  // 빈 칸에서 시작한다(잘못 눌러 첫 카드가 나가는 것을 막는다). 이미 보여 준 카드는 다시 고를 수 없다.
+  select.replaceChildren(...(cards.length ? [h("option", { value: "", text: "보여 줄 카드 고르기…" }),
+    ...cards.map((c) => h("option", { value: c.id, disabled: shown.has(c.id), text: `${c.title}${c.image ? " (이미지)" : ""}${shown.has(c.id) ? " · 이미 보여 줌" : ""}` }))]
     : [h("option", { value: "", text: "카드가 없습니다 ('자극물 카드' 탭에서 만드세요)" })]));
-  if (cards.some((c) => c.id === keep)) select.value = keep;
+  select.value = cards.some((c) => c.id === keep && !shown.has(c.id)) ? keep : "";
   $(prefix + "-show").disabled = !!talk.ctl || !cards.length || blocked;
 }
 
 function showCard(prefix) {
   const s = talk[prefix].session, c = cards.find((x) => x.id === $(prefix + "-card").value);
-  if (!s || !c || talk.ctl) return;
+  if (!s || talk.ctl) return;
+  if (!c) { $(prefix + "-note").textContent = "보여 줄 카드를 먼저 골라 주세요."; return; }
   // 카드 내용을 기록에 그대로 옮겨 둔다: 나중에 카드를 고치거나 지워도 그때 보여 준 내용이 남는다.
   s.turns.push({ who: "user", kind: "card", ja: "", ko: "", ...(prefix === "fg" ? { round: s.round + 1 } : {}),
     card: { id: c.id, title: String(c.title), body: String(c.body), image: c.image || null } });

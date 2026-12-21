@@ -32,7 +32,7 @@
       <h2>컨트롤패널</h2>
       <button type="button" id="reset" class="btn ghost">조건 초기화</button>
     </div>
-    <p class="hint">비워 둔 항목은 전체로 봅니다.</p>
+    <p class="hint">비워 둔 항목은 전체로 봅니다. 값 옆의 숫자는 다른 조건과 상관없이 전체 풀에서 그 값에 해당하는 사람 수입니다.</p>
     <div id="controls"></div>
   </aside>
 
@@ -195,6 +195,7 @@
 <div class="shell" id="view-fgd" role="tabpanel" aria-labelledby="tab-fgd" hidden>
   <aside class="panel" aria-label="FGD 준비">
     <div class="panel-head"><h2>FGD 준비</h2></div>
+    <p id="fg-form-note" class="hint" hidden>아래는 새 FGD를 위한 설정입니다. 고쳐도 지금 열린 좌담회의 참가자와 주제는 바뀌지 않습니다.</p>
     <label class="field" for="fg-source">참가자 명단 (4~8명)
       <select id="fg-source"></select>
     </label>
@@ -203,7 +204,7 @@
       <input type="text" id="fg-topic" maxlength="200" placeholder="예: 좋아하는 그룹의 팬미팅" autocomplete="off">
     </label>
     <label class="field" for="fg-guide">진행 가이드 (질문을 한 줄에 하나씩)
-      <textarea id="fg-guide" rows="6" maxlength="3000"></textarea>
+      <textarea id="fg-guide" rows="6" maxlength="3000" placeholder="예: 최근 1년 사이에 다녀온 공연이나 팬미팅이 있나요&#10;비워 두면 AI 사회자가 주제에 대해 열린 질문을 합니다."></textarea>
     </label>
     <label class="check"><input type="checkbox" id="fg-ai" checked> AI 사회자가 진행 (끄면 내가 직접 질문)</label>
     <p class="hint">주제와 질문에 조사 목적이나 기대하는 결론은 쓰지 마세요. 참가자가 그쪽으로 끌려갑니다.</p>

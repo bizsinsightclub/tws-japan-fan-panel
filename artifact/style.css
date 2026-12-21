@@ -91,6 +91,7 @@ details.group[open] > summary::after { content: "−"; }
 .ctl { display: flex; flex-direction: column; gap: 8px; min-width: 0; border: 0; margin: 0; padding: 0; }
 .ctl > legend, .ctl-label { padding: 0; font-size: 13px; font-weight: 500; line-height: 1.5; letter-spacing: 0; color: var(--muted); }
 .ctl .hint { font-weight: 400; margin-left: 6px; font-size: 12px; }
+.ctl > legend .hint { font-size: 13px; color: var(--sun); } /* "고른 것 전부 해당" 같은 규칙은 눈에 띄어야 한다 */
 
 .opts { display: flex; flex-wrap: wrap; gap: 6px; }
 .opt { position: relative; display: inline-flex; cursor: pointer; }
@@ -147,7 +148,8 @@ main { padding: 16px 24px 48px 16px; display: flex; flex-direction: column; gap:
 .active { grid-column: 1 / -1; color: var(--muted); font-size: 13px; line-height: 1.6; letter-spacing: 0; }
 .active b { color: var(--accent); font-weight: 500; }
 
-.dist { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.dist { display: flex; flex-wrap: wrap; gap: 16px; } /* 마지막 줄에 남은 차트가 그 줄을 채운다(빈칸이 남지 않게) */
+.dist > .chart { flex: 1 1 240px; min-width: 0; }
 .chart { border-radius: var(--radius); padding: 18px 20px 20px; }
 .chart h3 { margin: 0 0 14px; font-size: 15px; font-weight: 600; line-height: 1.35; letter-spacing: -0.015em; }
 .bars { display: grid; grid-template-columns: max-content minmax(40px, 1fr) max-content; gap: 9px 12px; align-items: center; margin: 0; }
@@ -257,7 +259,7 @@ textarea { resize: vertical; min-height: 2.8em; line-height: 1.6; }
 .composer-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* 자극물 카드 · 인지 단계 */
-.card-form { max-width: 46em; gap: 16px; }
+.card-form { max-width: 56em; gap: 16px; }
 .card-form h2 { font-size: 20px; }
 .card-form input[type="file"] { font-size: 13px; color: var(--muted); }
 .card-form .btn { align-self: flex-start; }
@@ -292,7 +294,7 @@ body.touring { padding-bottom: 70vh; } /* 맨 아래에 있는 칸도 화면 위
 .tour-top { display: flex; align-items: flex-start; gap: 8px; }
 .tour-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-right: auto; }
 .tour-tab, .tour-x { border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; font: 500 12px/1.5 var(--font-body); letter-spacing: 0; }
-.tour-tab { padding: 2px 9px; border-radius: 999px; }
+.tour-tab { padding: 4px 10px; border-radius: 999px; }
 .tour-tab:hover, .tour-x:hover { color: var(--ink); border-color: var(--accent); }
 .tour-tab[aria-current] { background: var(--select); color: var(--on-select); border-color: transparent; font-weight: 600; }
 .tour-x { flex: none; width: 26px; height: 26px; border-radius: 50%; font-size: 16px; line-height: 1; }
@@ -316,6 +318,7 @@ body.touring { padding-bottom: 70vh; } /* 맨 아래에 있는 칸도 화면 위
 @media (max-width: 860px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   .panel { position: static; max-height: none; margin: 16px 16px 0; }
+  .tabs { border-radius: 22px; }
   main { padding: 16px 16px 40px; }
   .summary { grid-template-columns: minmax(0, 1fr); }
   .count-num { font-size: 48px; }
