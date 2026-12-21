@@ -136,6 +136,8 @@
         <textarea id="iv-input" rows="3" placeholder="한국어로 질문해도 됩니다. Ctrl+Enter 로 보냅니다."></textarea>
         <div class="composer-actions">
           <button type="button" id="iv-send" class="btn primary">질문 보내기 (호출 1건)</button>
+          <button type="button" id="iv-insight" class="btn">인사이트 정리 (호출 1건)</button>
+          <button type="button" id="iv-docx" class="btn" hidden>Word 문서로 내려받기</button>
           <button type="button" id="iv-stop" class="btn" hidden>멈추기</button>
         </div>
       </div>
@@ -176,7 +178,8 @@
         <textarea id="fg-input" rows="2"></textarea>
         <div class="composer-actions">
           <button type="button" id="fg-next" class="btn primary">다음 라운드</button>
-          <button type="button" id="fg-summary" class="btn">한국어 요약 만들기 (호출 1건)</button>
+          <button type="button" id="fg-summary" class="btn">인사이트 정리 (호출 1건)</button>
+          <button type="button" id="fg-docx" class="btn" hidden>Word 문서로 내려받기</button>
           <button type="button" id="fg-stop" class="btn" hidden>멈추기</button>
         </div>
       </div>
@@ -187,6 +190,7 @@
 </div>
 
 <script src="labels.js"></script>
+<script src="docx.js"></script>
 <script src="talk.js"></script>
 <script src="app.js"></script>
 </body>

@@ -60,6 +60,7 @@ const DEFAULT = {
 let state = structuredClone(DEFAULT);
 let pool = [], matched = [], drawn = [];
 let db = null, groups = [], groupsLoaded = false, saving = false;
+let downloads = null; // 파일 내려받기 (claude.ai 안에서만 켜진다)
 let sample = null, translating = null, trNote = { uuid: null, text: "" }, view = "panel";
 let showTr = true; // 번역이 있는 사람: true = 번역을 원문 자리에 보여 준다, false = 원문
 const translations = new Map(); // uuid → { fandom, hobbies, persona, finance } 한국어 번역
@@ -552,6 +553,7 @@ async function start(saved) {
   showView(saved && saved.view);
   window.claude?.hot?.snapshot?.(() => ({ state, groupName: $("group-name").value, view }));
   connectDb().then(() => db && watchSessions());
+  window.claude?.use?.("downloads").then((d) => { downloads = d || null; refreshTalk(); });
   window.claude?.use?.("sample").then((fn) => { sample = fn || null; renderPersona(); refreshTalk(); });
 }
 

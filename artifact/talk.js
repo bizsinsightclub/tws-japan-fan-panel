@@ -100,8 +100,8 @@ async function callClaude(input, live, plain) {
 
 // ── 화면 조각 ────────────────────────────────────────────────────────────────
 const poolMap = () => new Map(pool.map((p) => [p.uuid, p]));
-const whoName = (turn, people) => (turn.who === "user" ? "나" : turn.who === "mod" ? "AI 사회자" : (people.get(turn.who) || {}).name || "참가자");
-const KIND = { memo: "첫 반응 메모 (다른 참가자는 못 봄)", summary: "요약" };
+const whoName = (turn, people) => (turn.kind === "summary" ? "인사이트 정리" : turn.who === "user" ? "나" : turn.who === "mod" ? "AI 사회자" : (people.get(turn.who) || {}).name || "참가자");
+const KIND = { memo: "첫 반응 메모 (다른 참가자는 못 봄)" };
 
 function bubble(turn, people) {
   const ja = h("div", { class: "msg-ja", lang: turn.who === "user" ? null : "ja", text: isPass(turn.ja || "") ? "（パス）" : turn.ja });
@@ -179,7 +179,7 @@ function renderSessions(el, mode, open) {
 
 function setBusy(prefix, busy, note) {
   $(prefix + "-stop").hidden = !busy;
-  for (const id of prefix === "iv" ? ["iv-send"] : ["fg-next", "fg-summary", "fg-start"]) $(id).disabled = busy;
+  for (const id of prefix === "iv" ? ["iv-send", "iv-insight"] : ["fg-next", "fg-summary", "fg-start"]) $(id).disabled = busy;
   if (note != null) $(prefix + "-note").textContent = note;
 }
 
@@ -218,6 +218,8 @@ function renderInterview() {
   if (!talk.ctl) renderLog($("iv-log"), s);
   const asked = s.turns.filter((t) => t.who === "user").length;
   $("iv-send").disabled = !!talk.ctl || asked >= MAX_EXCHANGES;
+  $("iv-insight").disabled = !!talk.ctl || !asked;
+  docxButton("iv", s);
   if (asked >= MAX_EXCHANGES) $("iv-note").textContent = `한 인터뷰의 질문 상한(${MAX_EXCHANGES}개)에 도달했습니다. 사람을 다시 눌러 새 인터뷰를 시작하세요.`;
 }
 
@@ -238,7 +240,7 @@ function sendInterview() {
     const p = poolMap().get(s.people[0]);
     const sheet = await profile(p);
     // 호출은 기억이 없으므로 지침·프로필을 매번 첫 질문 앞에 붙여 보낸다 (user/assistant 가 번갈아 오도록 한 덩어리로)
-    const turns = [...s.turns.map((t) => (t.who === "user"
+    const turns = [...s.turns.filter((t) => t.kind !== "summary").map((t) => (t.who === "user"
       ? { role: "user", content: t.ja } : { role: "assistant", content: `${t.ja}\n===KO===\n${t.ko}` })), { role: "user", content: text }];
     turns[0] = { role: "user", content: `${RULES}\n\n${sheet}\n\n【ここからインタビューです。インタビュアーの質問】\n${turns[0].content}` };
     const mine = { who: "user", kind: "q", ja: text, ko: "" };
@@ -253,6 +255,27 @@ function sendInterview() {
       $("iv-input").value = text; // 답을 못 받았으면 질문을 되돌려 놓는다
       throw e;
     }
+  });
+}
+
+function summarizeInterview() {
+  const s = talk.iv.session;
+  if (!s) return;
+  run("iv", async () => {
+    const p = poolMap().get(s.people[0]);
+    const log = s.turns.filter((t) => t.kind !== "summary").map((t) => `${t.who === "user" ? "질문" : "답"}: ${t.ja}`).join("\n");
+    const live = addLive($("iv-log"), { who: "mod", kind: "summary", ja: "", ko: "" });
+    const out = await callClaude(`아래는 일본의 아이돌 팬 한 명과 나눈 1:1 인터뷰 기록입니다. 한국어로 정리해 주세요.
+- 기록에 있는 내용만 씁니다. 구매율 같은 수치 예측은 하지 않습니다. 근거가 된 답을 짧게 인용합니다.
+- 순서: 1) 이 사람의 덕질 방식과 판단 기준  2) 거슬려 한 지점과 하지 않는 이유  3) 돈·시간·거리의 제약  4) 말이 엇갈리거나 답을 피한 부분  5) 다음에 더 물어볼 질문
+- 마크다운 기호 없이 번호와 줄바꿈만 씁니다.
+
+응답자: ${p.name} (${personLine(p)})
+
+[인터뷰 기록]
+${log}`, live, true);
+    s.turns.push({ who: "mod", kind: "summary", ...out });
+    saveSession(s);
   });
 }
 
@@ -291,6 +314,7 @@ function renderFgd() {
     : done ? `라운드 상한(${MAX_ROUNDS}) 도달` : `라운드 ${s.round + 1} 진행 (호출 최대 ${here.length + (s.aiMod ? 1 : 0) + memos}건)`;
   $("fg-next").disabled = !!talk.ctl || done || here.length < 2;
   $("fg-summary").disabled = !!talk.ctl || !said;
+  docxButton("fg", s);
   $("fg-input").placeholder = s.aiMod ? "직접 질문을 끼워 넣으려면 여기에 쓰세요. 비워 두면 AI 사회자가 진행 가이드대로 묻습니다." : "이번 라운드에 던질 질문을 쓰세요.";
 }
 
@@ -392,6 +416,81 @@ ${transcript(s, people)}`, live, true);
   });
 }
 
+// ── Word 문서로 내려받기 ──────────────────────────────────────────────────────
+// 순서: 제목 → 유의 사항 → 참가자 프로필 → 인사이트 → 대화 기록. 문서 모양은 docx.js 가 정한다.
+const dots = (v) => { const n = LEVELS.indexOf(v) + 1; return "●".repeat(n) + "○".repeat(5 - n); };
+const when = (iso) => new Date(iso || Date.now()).toLocaleString("ko-KR", { dateStyle: "long", timeStyle: "short" });
+
+function profileBlocks(p) {
+  const tr = translations.get(p.uuid) || {}; // 페르소나 탭에서 번역해 둔 것이 있으면 원문 아래에 붙인다
+  const ja = (key, text) => [{ ja: true, text }, tr[key] && { s: "Ko", text: tr[key] }].filter(Boolean);
+  return [
+    { s: "Name", ja: true, text: p.name },
+    { s: "Meta", keep: true, text: [p.yomi, L.SEX[p.sex], p.age + "세", regionText(p), L.MARITAL[p.marital] || p.marital, L.EDU[p.edu] || p.edu].filter(Boolean).join(" · ") },
+    { table: [
+      ["직업", [{ text: jobKo(p, true) }]],
+      ["덕질", [{ text: [segName(p.seg), ...p.flags.map((f) => L.FLAG[f])].join(" · ") }]],
+      ["가치관·생활", [{ text: [p.frugal && "지출 보수형", ...p.aspects.map((a) => L.ASPECT[a] || a)].filter(Boolean).join(" · ") || "태그 없음" }]],
+      ["성격", [{ text: [["외향성", p.e], ["친화성", p.a], ["개방성", p.o], ["성실성", p.c], ["예민함", p.n]].map(([k, v]) => `${k}  ${dots(v)}  ${L.LEVEL[v]}`).join("\n") }]],
+      ["덕질 관련 서술", p.fandom.length ? ja("fandom", p.fandom.join("\n")) : [{ text: "가치관 태그에 '최애 활동'만 있고 구체적인 서술은 없음" }]],
+      ["취미", ja("hobbies", p.hobbies)],
+      ["한 줄 소개", ja("persona", p.persona)],
+      ["돈에 대한 서술", [...ja("finance", p.finance), { s: "Label", text: "회사 예산 이야기가 섞여 있을 수 있음" }]],
+    ] },
+  ];
+}
+
+function sessionBlocks(s) {
+  const people = poolMap(), here = s.people.map((u) => people.get(u)).filter(Boolean), fgd = s.mode === "fgd";
+  const insight = s.turns.filter((t) => t.kind === "summary").pop();
+  const asked = s.turns.filter((t) => t.kind === "q").length;
+  const said = (t) => {
+    const p = people.get(t.who) || {};
+    return [{ s: "Who", runs: [{ text: p.name || "참가자", ja: true }, { text: p.yomi ? "   " + p.yomi : "", color: makeDocx.MUTED }] },
+      { s: "Ja", ja: true, text: isPass(t.ja || "") ? "（パス）" : t.ja }, t.ko && { s: "Ko", text: t.ko }];
+  };
+  const out = [
+    { s: "Title", text: fgd ? `FGD 기록: ${s.topic}` : `1:1 인터뷰 기록: ${(here[0] || {}).yomi || s.title}` },
+    { s: "Meta", text: fgd ? `${when(s.created)} 시작 · 참가자 ${here.length}명 · 라운드 ${s.round} · ${s.aiMod ? "AI 사회자 진행" : "직접 진행"}` : `${when(s.created)} 시작 · 질문 ${asked}개` },
+    { s: "Note", text: "가상 페르소나와 나눈 대화입니다. 응답자는 원본 데이터에 적힌 덕질·취미·생활만으로 답했고, 특정 그룹에 대한 태도와 덕질 예산은 정성조사 자료를 결합하기 전입니다. 반발 논리, 거슬리는 지점, 말투를 살피는 용도이며 구매율 같은 수치의 근거로 쓰지 않습니다." },
+    { s: "H1", text: fgd ? "참가자 프로필" : "응답자 프로필" }, ...here.flatMap(profileBlocks),
+    { s: "H1", text: "인사이트" },
+    ...(insight ? insight.ko.split(/\n+/).filter((l) => l.trim()).map((l) => ({ runs: [{ text: l.trim(), b: /^\d+[).]/.test(l.trim()) && l.trim().length < 40 }] }))
+      : [{ s: "Meta", text: "아직 정리하지 않았습니다. 화면에서 '인사이트 정리'를 누른 뒤 다시 내려받으면 이 자리에 들어갑니다." }]),
+    { s: "H1", text: "대화 기록" },
+  ];
+  if (fgd && s.guide) out.push({ s: "H2", text: "진행 가이드" }, { text: s.guide });
+  const memos = s.turns.filter((t) => t.kind === "memo");
+  if (memos.length) out.push({ s: "H2", text: "토론 전 첫 반응 메모 (서로 보지 못한 채 작성)" }, ...memos.flatMap(said));
+  let round = 0;
+  for (const t of s.turns) {
+    if (t.kind === "memo" || t.kind === "summary") continue;
+    if (t.round && t.round !== round) { round = t.round; out.push({ s: "H2", text: `라운드 ${round}` }); }
+    if (t.kind !== "q") out.push(...said(t));
+    else out.push({ s: "Ask", keep: true, runs: [{ text: t.who === "mod" ? "AI 사회자   " : "질문   ", b: true, color: makeDocx.ACCENT }, { text: t.ja, ja: t.who === "mod" }] }, t.ko && { s: "Ko", text: t.ko });
+  }
+  return out.filter(Boolean);
+}
+
+function docxButton(prefix, s) {
+  $(prefix + "-docx").hidden = !downloads;
+  $(prefix + "-docx").disabled = !s || !s.turns.length;
+}
+
+async function exportDocx(prefix) {
+  const s = talk[prefix].session, note = $(prefix + "-note");
+  if (!s || !downloads) return;
+  const who = poolMap().get(s.people[0]) || {};
+  const name = `${s.mode === "fgd" ? "FGD_" + String(s.topic).slice(0, 30) : "인터뷰_" + (who.yomi || who.name || "")}_${String(s.created).slice(0, 10)}.docx`.replace(/[\\/:*?"<>|]/g, " ");
+  try {
+    await downloads.save({ filename: name, data: makeDocx(sessionBlocks(s)) });
+    note.textContent = "Word 문서로 저장했습니다.";
+  } catch (e) {
+    const code = e && e.code;
+    note.textContent = code === "declined" ? "" : code === "rate_limited" ? "저장 창이 이미 열려 있습니다. 잠시 뒤 다시 눌러 주세요." : "이 화면에서는 파일을 내려받을 수 없습니다.";
+  }
+}
+
 // ── 연결 ────────────────────────────────────────────────────────────────────
 function refreshTalk() {
   if (talk.ctl) return; // 답을 받는 중에는 화면을 다시 그리지 않는다
@@ -407,6 +506,9 @@ function startTalk() {
   $("fg-start").addEventListener("click", startFgd);
   $("fg-next").addEventListener("click", nextRound);
   $("fg-summary").addEventListener("click", summarizeFgd);
+  $("iv-insight").addEventListener("click", summarizeInterview);
+  $("iv-docx").addEventListener("click", () => exportDocx("iv"));
+  $("fg-docx").addEventListener("click", () => exportDocx("fg"));
   for (const id of ["iv-stop", "fg-stop"]) $(id).addEventListener("click", () => talk.ctl && talk.ctl.abort());
   for (const id of ["iv-ko", "fg-ko"]) $(id).addEventListener("change", (e) => {
     $("iv-ko").checked = $("fg-ko").checked = e.target.checked;
