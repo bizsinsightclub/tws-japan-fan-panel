@@ -39,7 +39,7 @@ def dump(path, rows):
 c = core.connect()
 flags = ", ".join(f"case when {f} then '{f}' end" for f in core.FLAGS)
 cur = c.execute(f"""
-  select uuid, last_name || ' ' || first_name as name, sex, age, age_band as band, region, metro,
+  select uuid, last_name || ' ' || first_name as name, last_name, first_name, sex, age, age_band as band, region, metro,
     marital_status as marital, education_level as edu, occupation as job, industry, job_tier as tier,
     fan_segment as seg, list_filter([{flags}], lambda x: x is not null) as flags,
     f_frugal as frugal, contains(occupation, ' 経営') as exec, contains(occupation, '現在は離職') as left_job,
@@ -53,10 +53,13 @@ cols = [d[0] for d in cur.description]
 rows = [dict(zip(cols, r)) for r in cur.fetchall()]
 assert len(rows) == EXPECTED and len({r["uuid"] for r in rows}) == EXPECTED, len(rows)
 
+# 이름의 한글 독음(추정): 원본에 읽는 법이 없어 Haiku 로 한 번 만들어 둔 표를 붙인다. 표에 없는 이름이 생기면 표부터 채운다.
+YOMI = json.loads((core.ROOT / "data" / "ref" / "name_ko.json").read_text(encoding="utf-8"))
 LONG = ["arts", "detailed", "travel", "culture", "work", "hobby_list"]
 light, chunks = [], {}
 for r in rows:
     r["fandom"] = fandom_sentences(r["hobbies"], r["arts"])
+    r["yomi"] = YOMI["last"][r.pop("last_name")] + " " + YOMI["first"][r.pop("first_name")]
     chunks.setdefault(r["uuid"][0], []).append({"uuid": r["uuid"], **{k: r[k] for k in LONG}})
     light.append({k: v for k, v in r.items() if k not in LONG})
 

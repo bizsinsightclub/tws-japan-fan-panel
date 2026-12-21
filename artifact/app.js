@@ -27,6 +27,8 @@ const BANDS = ["18-19", "20-24", "25-29", "30-35"];
 const METROS = ["수도권", "간사이", "나고야·후쿠오카", "지방"];
 const FRUGAL = { all: "상관없음", only: "지출 보수형만", exclude: "지출 보수형 제외" };
 const segName = (s) => s.replace(/^[A-Z]_/, "");
+/** 이름 + 그 아래 한글 독음(추정). 목록·카드·말풍선에서 같이 쓴다. */
+const nameNodes = (p, cls) => [h("span", { class: cls, lang: "ja", text: p.name }), p.yomi && h("span", { class: "yomi", text: p.yomi })];
 
 // 컨트롤패널 정의. key 는 조건(state)과 사람 레코드에서 같은 이름을 쓴다.
 // mode: 없음 = 고른 값 중 하나와 같으면 통과 / "all" = 고른 것 전부 보유 / "any" = 하나라도 보유
@@ -223,7 +225,7 @@ function jobKo(p, withTier) {
 }
 const regionText = (p) => `${L.REGION[p.region] || p.region} · ${p.metro}`;
 const rosterRow = (p, i) => ({
-  "좌석": String(i + 1).padStart(2, "0"), "이름": p.name, "성별": L.SEX[p.sex], "나이": String(p.age), "지역": regionText(p),
+  "좌석": String(i + 1).padStart(2, "0"), "이름": p.name, "이름(한글 독음)": p.yomi || "", "성별": L.SEX[p.sex], "나이": String(p.age), "지역": regionText(p),
   "직업": jobKo(p), "규모": p.tier, "덕질 묶음": segName(p.seg), "지출": p.frugal ? "보수형" : "", "외향성": L.LEVEL[p.e],
   "가치관 태그": p.aspects.map((a) => L.ASPECT[a] || a).join(", "), "취미(원문)": p.hobbies, "한 줄 소개(원문)": p.persona,
 });
@@ -238,7 +240,7 @@ function renderRoster() {
     const r = rosterRow(p, i);
     return h("tr", { onclick: () => openPersona(p) },
       h("td", { class: "seat", text: r["좌석"] }),
-      h("td", {}, h("button", { type: "button", class: "who", lang: "ja", text: p.name, "aria-label": `${p.name} 자세히 보기` })),
+      h("td", {}, h("button", { type: "button", class: "who", "aria-label": `${p.name} ${p.yomi || ""} 페르소나 보기` }, nameNodes(p))),
       h("td", { text: r["성별"] }), h("td", { class: "num", text: r["나이"] }), h("td", { text: r["지역"] }),
       h("td", { title: p.job, text: r["직업"] }), h("td", { text: p.tier }), h("td", { text: r["덕질 묶음"] }),
       h("td", {}, p.frugal && h("span", { class: "pill on", text: "보수형" })), h("td", { text: r["외향성"] }));
@@ -261,7 +263,7 @@ function renderPersona() {
   personId = p ? p.uuid : null;
   $("pv-people").replaceChildren(...(src.people.length ? src.people.map((x) =>
     h("button", { type: "button", class: "pick" + (x === p ? " on" : ""), onclick: () => { personId = x.uuid; renderPersona(); } },
-      h("span", { class: "pick-name", lang: "ja", text: x.name }), h("span", { class: "hint", text: personLine(x) })))
+      nameNodes(x, "pick-name"), h("span", { class: "hint", text: personLine(x) })))
     : [h("p", { class: "hint", text: "명단이 비어 있습니다. '패널 꾸리기'에서 사람을 뽑거나 그룹을 저장하세요." })]));
   $("pv-empty").hidden = !!p;
   renderDetail(p);
@@ -303,7 +305,7 @@ function renderDetail(p) {
   const original = (key) => (ko && tr[key] ? h("span", { text: tr[key] }) : h("span", { lang: "ja", text: p[key] }));
   $("detail").replaceChildren(
     h("div", { class: "detail-head" },
-      h("span", { class: "detail-name", lang: "ja", text: p.name }),
+      h("span", { class: "name-block" }, nameNodes(p, "detail-name")),
       h("span", { class: "detail-meta", text: [L.SEX[p.sex], p.age + "세", regionText(p), L.MARITAL[p.marital] || p.marital, L.EDU[p.edu] || p.edu].join(" · ") }),
       tr ? h("button", { type: "button", class: "btn small", id: "translate", "aria-pressed": String(ko), onclick: () => { showTr = !showTr; renderPersona(); },
         text: ko ? "원문 보기" : "번역 보기" })

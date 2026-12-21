@@ -50,7 +50,8 @@ K-POP 보이그룹 **TWS(투어스)** 의 일본 홍보를 위한 리서치 도�
 │   │   ├── archetypes.json       # 팬덤 아키타입 3~5종
 │   │   └── verbatim_bank.json    # 주제별 태그가 달린 실제 응답자 발화 모음
 │   ├── ref/
-│   │   └── income_table.csv      # 직업 규모 × 나이대 → 추정 연수입 (출처 명기)
+│   │   ├── income_table.csv      # 직업 규모 × 나이대 → 추정 연수입 (출처 명기)
+│   └── name_ko.json          # 성·이름 → 한글 독음 (Haiku 로 만든 추정값, 화면의 이름 아래에 표시)
 │   └── pool/
 │       ├── fan_pool_18_35.parquet     # 18~35세 아이돌·K-POP·최애 활동 언급자 2,993명 (원본 41컬럼 + 파생 14컬럼)
 │       ├── fan_pool_18_35_list.csv    # 엑셀 열람용 목록

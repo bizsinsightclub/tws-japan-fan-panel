@@ -107,7 +107,8 @@ function bubble(turn, people) {
   const ja = h("div", { class: "msg-ja", lang: turn.who === "user" ? null : "ja", text: isPass(turn.ja || "") ? "（パス）" : turn.ja });
   const ko = h("div", { class: "msg-ko", text: turn.ko });
   const box = h("div", { class: `msg ${turn.who === "user" ? "me" : turn.who === "mod" ? "mod" : "them"} ${turn.kind || ""}` },
-    h("div", { class: "msg-who" }, h("span", { lang: turn.who.length > 4 ? "ja" : null, text: whoName(turn, people) }), KIND[turn.kind] && h("span", { class: "hint", text: KIND[turn.kind] })),
+    h("div", { class: "msg-who" }, h("span", { lang: turn.who.length > 4 ? "ja" : null, text: whoName(turn, people) }),
+      (people.get(turn.who) || {}).yomi && h("span", { class: "yomi", text: people.get(turn.who).yomi }), KIND[turn.kind] && h("span", { class: "hint", text: KIND[turn.kind] })),
     ja, ko);
   return { box, ja, ko };
 }
@@ -201,7 +202,7 @@ function renderInterview() {
   const s = talk.iv.session;
   $("iv-people").replaceChildren(...(src.people.length ? src.people.map((p) =>
     h("button", { type: "button", class: "pick" + (s && s.people[0] === p.uuid ? " on" : ""), onclick: () => openInterview(newInterview(p)) },
-      h("span", { class: "pick-name", lang: "ja", text: p.name }), h("span", { class: "hint", text: personLine(p) })))
+      nameNodes(p, "pick-name"), h("span", { class: "hint", text: personLine(p) })))
     : [h("p", { class: "hint", text: "명단이 비어 있습니다. '패널 꾸리기'에서 사람을 뽑거나 그룹을 저장하세요." })]));
   renderSessions($("iv-sessions"), "1on1", openInterview);
 
@@ -212,7 +213,7 @@ function renderInterview() {
     $("iv-empty").textContent = s ? "이 사람은 지금 풀에 없습니다. 다른 사람을 골라 주세요." : "왼쪽에서 인터뷰할 사람을 고르세요.";
     return;
   }
-  $("iv-head").replaceChildren(h("span", { class: "detail-name", lang: "ja", text: p.name }), h("span", { class: "detail-meta", text: personLine(p) }),
+  $("iv-head").replaceChildren(h("span", { class: "name-block" }, nameNodes(p, "detail-name")), h("span", { class: "detail-meta", text: personLine(p) }),
     h("div", { class: "tags" }, p.flags.map((f) => h("span", { class: "pill", text: L.FLAG[f] }))));
   if (!talk.ctl) renderLog($("iv-log"), s);
   const asked = s.turns.filter((t) => t.who === "user").length;
@@ -270,7 +271,7 @@ function renderFgd() {
   const src = fillSources($("fg-source"));
   const s = talk.fg.session, n = src.people.length;
   const okSize = n >= 4 && n <= 8;
-  $("fg-members").replaceChildren(...(n ? [h("span", { lang: "ja", text: src.people.map((p) => p.name).join("、") })] : ["명단이 비어 있습니다."]));
+  $("fg-members").replaceChildren(...(n ? src.people.flatMap((p, i) => [i ? " · " : "", h("span", { lang: "ja", text: p.name }), p.yomi ? ` ${p.yomi}` : ""]) : ["명단이 비어 있습니다."]));
   $("fg-start").textContent = `FGD 시작: 첫 반응 메모 받기 (호출 ${n}건)`;
   $("fg-start").disabled = !!talk.ctl || !okSize;
   if (!talk.ctl) $("fg-start-note").textContent = okSize ? "" : `FGD는 4~8명으로 진행합니다. 지금 고른 명단은 ${n}명입니다.`;
@@ -282,7 +283,7 @@ function renderFgd() {
   const people = poolMap(), here = s.people.map((u) => people.get(u)).filter(Boolean);
   $("fg-head").replaceChildren(h("span", { class: "detail-name", text: String(s.topic || "") }),
     h("span", { class: "detail-meta", text: `라운드 ${s.round}/${MAX_ROUNDS} · ${s.aiMod ? "AI 사회자 진행" : "직접 진행"} · 이번에 연 뒤 Claude 호출 ${talk.calls}건` }),
-    h("div", { class: "tags" }, here.map((p) => h("span", { class: "pill", lang: "ja", title: personLine(p), text: p.name }))));
+    h("div", { class: "tags" }, here.map((p) => h("span", { class: "pill", title: personLine(p) }, h("span", { lang: "ja", text: p.name }), p.yomi ? ` ${p.yomi}` : ""))));
   if (!talk.ctl) renderLog($("fg-log"), s);
   const rest = pending(s, here), memos = noMemo(s, here).length;
   const done = s.round >= MAX_ROUNDS && !rest.length, said = s.turns.some((t) => t.kind === "say");
