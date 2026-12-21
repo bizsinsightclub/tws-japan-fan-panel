@@ -318,15 +318,14 @@ function renderDetail(p) {
         h("dt", { text: "직업" }), h("dd", { title: p.job, text: jobKo(p, true) }),
         h("dt", { text: "덕질" }), h("dd", { class: "tags" }, h("span", { class: "pill", text: segName(p.seg) }), p.flags.map((f) => h("span", { class: "pill", text: L.FLAG[f] }))),
         h("dt", { text: "가치관·생활" }), h("dd", { class: "tags" }, p.frugal && h("span", { class: "pill on", text: "지출 보수형" }),
-          p.aspects.length ? p.aspects.map((a) => h("span", { class: "pill", text: L.ASPECT[a] || a })) : "태그 없음")),
-      h("figure", { class: "radar-wrap" }, h("figcaption", { text: "성격" }), radar(p))),
-    h("dl", {},
+          p.aspects.length ? p.aspects.map((a) => h("span", { class: "pill", text: L.ASPECT[a] || a })) : "태그 없음"),
       h("dt", { text: "덕질 관련 서술 " + mode }), h("dd", {}, !p.fandom.length
         ? h("span", { class: "hint", text: "가치관 태그에 '최애 활동'만 있고, 서술문에는 구체적인 내용이 없습니다." })
         : ko && tr.fandom ? h("span", { text: tr.fandom }) : h("ul", { class: "fandom", lang: "ja" }, p.fandom.map((s) => h("li", { text: s })))),
       h("dt", { text: "취미 " + mode }), h("dd", {}, original("hobbies")),
       h("dt", { text: "한 줄 소개 " + mode }), h("dd", {}, original("persona")),
-      h("dt", { text: "돈에 대한 서술 " + mode }), h("dd", {}, original("finance"), h("div", { class: "hint", text: "회사 예산 이야기가 섞여 있을 수 있습니다." }))));
+      h("dt", { text: "돈에 대한 서술 " + mode }), h("dd", {}, original("finance"), h("div", { class: "hint", text: "회사 예산 이야기가 섞여 있을 수 있습니다." }))),
+      h("figure", { class: "radar-wrap" }, h("figcaption", { text: "성격" }), radar(p))));
 }
 
 function renderBadges() {

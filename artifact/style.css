@@ -192,10 +192,11 @@ tbody tr:hover { background: var(--accent-soft); }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .detail-head .tags { flex-basis: 100%; }
 .detail-head .btn + .btn { margin-left: 0; }
-.persona-top { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px 24px; align-items: start; }
+/* 글은 왼쪽 한 줄기로 이어지고, 성격 차트는 그 옆에 붙어 선다 (차트 높이가 글 사이를 벌리지 않게 한 칸에 따로 둔다) */
+.persona-top { display: grid; grid-template-columns: minmax(0, 58em) 280px; gap: 16px 32px; align-items: start; justify-content: start; }
 .radar-wrap { margin: 0; }
 .radar-wrap figcaption { color: var(--muted); font-size: 13px; }
-.radar { display: block; width: 300px; max-width: 100%; height: auto; }
+.radar { display: block; width: 280px; max-width: 100%; height: auto; }
 .radar-grid { fill: none; stroke: var(--line); stroke-width: 1; }
 .radar-area { fill: var(--series); fill-opacity: 0.2; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; }
 .radar-dot { fill: var(--series); stroke: var(--surface); stroke-width: 2; }
