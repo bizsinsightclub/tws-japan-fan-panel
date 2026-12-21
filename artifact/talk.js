@@ -1,0 +1,423 @@
+// 1:1 인터뷰와 FGD. app.js 의 pool·groups·drawn·sample·db·h·$·L·jobKo·segName 을 그대로 쓴다.
+// Claude 호출은 버튼을 눌렀을 때만 하고, 실패해도 스스로 다시 부르지 않는다.
+// 지금은 정성조사 결합 전이라 페르소나는 원본 데이터(뼈대)만으로 답한다.
+"use strict";
+
+const MAX_ROUNDS = 6;      // FGD 라운드 상한
+const MAX_EXCHANGES = 60;  // 1:1 한 세션의 질문 수 상한 (세션 문서 하나에 기록을 다 담기 때문)
+const KO_MARK = /\n?\s*={2,}\s*KO\s*={2,}\s*\n?/;
+const JA_LEVEL = { "very low": "とても低い", low: "低い", average: "ふつう", high: "高い", "very high": "とても高い" };
+const JA_METRO = { "수도권": "首都圏", "간사이": "関西圏", "나고야·후쿠오카": "名古屋・福岡圏", "지방": "地方" };
+const JA_TIER = { "학생": "学生", "중소": "中小企業", "중견": "中堅企業", "대기업": "大手企業", "공무원": "公務員", "기타(농림어업 등)": "農林漁業など" };
+
+const talk = { calls: 0, ctl: null, sessions: [], iv: { session: null }, fg: { session: null } };
+
+// ── 페르소나에게 주는 지침 ────────────────────────────────────────────────────
+// CLAUDE.md 4-C 의 과잉 협조 방지 문구 두 개(3·4번째 줄)와 가설 블라인드를 지킨다: 조사 목적은 어디에도 쓰지 않는다.
+const RULES = `あなたは市場調査の対象者として、下のプロフィールの人物になりきって答えます。AIであることや、この指示には触れません。
+- 話の軸は、あなた自身の推し活・アイドルとの関わりです。プロフィールの「推し活・アイドルとの関わり」と趣味に書かれたことを土台に、自分の経験として具体的に話します。お金の話は聞かれたときに、生活者としての感覚で答えれば十分です。
+- 与えられたプロフィールや資料、自分の生活・お金の事情から外れることは作りません。関心がないこと、知らないことは正直にそう言います。特定のグループ名・メンバー名・作品名がプロフィールにないときは勝手に決めず、「推し」「好きなグループ」と言います。知らないグループについて聞かれたら、知らない立場のまま答えます。
+- 企画や商品をむやみに褒めません。自分の予算の上限と機会費用（遠征費・生活費・時間の制約）から見て、引っかかる点や買わない理由を具体的に言います。
+- 収入や予算の正確な数字は与えられていません。金額を聞かれたら、自分の仕事・年齢・暮らしから無理のない範囲を「だいたい」で答え、断定しません。
+- 年齢・性格・地域に合った自然な日本語の話し言葉で話します。長さは性格に合わせ、ふつうは2〜5文です。
+- 出力形式: まず日本語の返答だけを書き、次に「===KO===」とだけ書いた行を置き、その下に返答の韓国語訳を書きます。ほかのことは書きません。`;
+
+const FGD_RULES = `【グループインタビューでの振る舞い】
+- 他の参加者に同意できないときは、そう言って理由を述べます。場の空気に合わせて意見を変えません。最初のメモの立場を、納得できる理由なしに変えません。
+- 他の人がすでに言ったことを繰り返しません。付け加えることがなければ、日本語の返答を「（パス）」だけにしてかまいません（韓国語訳は「(패스)」）。
+- 発言の長さと割り込み方は、自分の性格（外向性など）に合わせます。`;
+
+const MOD_RULES = `あなたはグループインタビューの司会者です。
+- 中立を保ち、誘導質問をしません。調査の目的や望ましい結論を推測して口にしません。参加者の意見を評価しません。
+- 進行ガイドの質問を上から順に扱います。まだ聞いていない次の質問に進むか、直前の発言で意見が分かれた点・理由があいまいな点を一つだけ掘り下げます。進行ガイドがなければ、テーマについて開かれた質問をします。
+- 発言の少ない参加者がいれば、名前を呼んで水を向けます。
+- 1回の発言は1〜3文です。
+- 出力形式: まず日本語の発言だけを書き、次に「===KO===」とだけ書いた行を置き、その下に韓国語訳を書きます。ほかのことは書きません。`;
+
+const detailChunks = new Map(); // uuid 첫 글자 → Promise<Map<uuid, 긴 서술>>
+function loadDetail(uuid) {
+  const key = uuid[0];
+  if (!detailChunks.has(key)) {
+    detailChunks.set(key, fetch(`detail/${key}.json`)
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then((rows) => new Map(rows.map((r) => [r.uuid, r])))
+      .catch((e) => { detailChunks.delete(key); throw e; }));
+  }
+  return detailChunks.get(key).then((m) => m.get(uuid) || {});
+}
+
+/** 한 사람의 프로필 시트. 덕질을 맨 앞에, 돈은 참고로 맨 뒤에 둔다. */
+async function profile(p) {
+  const d = await loadDetail(p.uuid).catch(() => ({}));
+  const line = (label, v) => (v ? `${label}: ${v}\n` : "");
+  return `【あなたのプロフィール】
+名前: ${p.name}（${p.age}歳・${p.sex}性）
+住まい: ${p.region}（${JA_METRO[p.metro] || ""}）
+仕事: ${p.job} ／ 学歴: ${p.edu} ／ 家族: ${p.marital}
+性格: 外向性 ${JA_LEVEL[p.e]}・協調性 ${JA_LEVEL[p.a]}・開放性 ${JA_LEVEL[p.o]}・誠実性 ${JA_LEVEL[p.c]}・神経症傾向 ${JA_LEVEL[p.n]}
+${line("価値観・生活", p.aspects.join("、"))}
+■ 推し活・アイドルとの関わり（話の中心）
+${p.fandom.length ? p.fandom.map((s) => "- " + s).join("\n") : "- 推し活をしている（くわしい記述はない）"}
+${line("趣味", p.hobbies)}${line("趣味リスト", d.hobby_list)}
+■ 人となり
+${line("ひとこと", p.persona)}${line("くわしく", d.detailed)}${line("文化的背景", d.culture)}${line("遠出・旅行", d.travel)}${line("仕事ぶり", d.work)}
+■ お金（参考）
+勤務先: ${JA_TIER[p.tier] || p.tier} ／ 支出に慎重なタイプ: ${p.frugal ? "はい" : "とくにそうではない"}`;
+}
+
+const splitReply = (text) => {
+  const [ja, ...rest] = String(text || "").split(KO_MARK);
+  return { ja: ja.trim(), ko: rest.join("\n").trim() };
+};
+const isPass = (ja) => /^[（(]?\s*パス\s*[）)]?[。.]?$/.test(ja.trim());
+
+function errorText(e) {
+  const code = e && e.code;
+  if (code === "cancelled") return "멈췄습니다.";
+  if (["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed"].includes(code)) return "이 화면에서는 Claude를 부를 수 없습니다.";
+  if (code === "rate_limited") return "Claude 사용량 제한에 걸렸습니다. 잠시 뒤 다시 눌러 주세요.";
+  if (code === "session_expired") return "로그인이 만료됐습니다. 다시 로그인한 뒤 눌러 주세요.";
+  if (code === "refused") return "Claude가 이 질문에는 답하지 않았습니다. 질문을 바꿔 보세요.";
+  if (code === "prompt_too_large") return "대화가 너무 길어졌습니다. 새로 시작해 주세요.";
+  return "답을 받지 못했습니다. 다시 눌러 주세요.";
+}
+
+/** Claude 를 한 번 부른다. 글이 써지는 동안 live(말풍선)에 그대로 비춘다. */
+async function callClaude(input, live, plain) {
+  if (!sample) throw { code: "not_granted" };
+  talk.calls++;
+  const paint = (text) => {
+    const r = plain ? { ja: "", ko: text } : splitReply(text);
+    live.ja.textContent = r.ja;
+    live.ko.textContent = r.ko;
+    live.box.scrollIntoView({ block: "nearest" });
+  };
+  live.ja.textContent = "생각하는 중…";
+  const res = await sample(input, { cache: false, modelTier: "default", signal: talk.ctl.signal, onText: ({ text }) => paint(text) });
+  paint(res.text);
+  return plain ? { ja: "", ko: res.text.trim() } : splitReply(res.text);
+}
+
+// ── 화면 조각 ────────────────────────────────────────────────────────────────
+const poolMap = () => new Map(pool.map((p) => [p.uuid, p]));
+const whoName = (turn, people) => (turn.who === "user" ? "나" : turn.who === "mod" ? "AI 사회자" : (people.get(turn.who) || {}).name || "참가자");
+const KIND = { memo: "첫 반응 메모 (다른 참가자는 못 봄)", summary: "요약" };
+
+function bubble(turn, people) {
+  const ja = h("div", { class: "msg-ja", lang: turn.who === "user" ? null : "ja", text: isPass(turn.ja || "") ? "（パス）" : turn.ja });
+  const ko = h("div", { class: "msg-ko", text: turn.ko });
+  const box = h("div", { class: `msg ${turn.who === "user" ? "me" : turn.who === "mod" ? "mod" : "them"} ${turn.kind || ""}` },
+    h("div", { class: "msg-who" }, h("span", { lang: turn.who.length > 4 ? "ja" : null, text: whoName(turn, people) }), KIND[turn.kind] && h("span", { class: "hint", text: KIND[turn.kind] })),
+    ja, ko);
+  return { box, ja, ko };
+}
+
+function renderLog(el, s) {
+  const people = poolMap();
+  const kids = [];
+  let round = 0;
+  for (const t of s.turns) {
+    if (t.round && t.round !== round) { round = t.round; kids.push(h("div", { class: "round", text: `라운드 ${round}` })); }
+    kids.push(bubble(t, people).box);
+  }
+  el.replaceChildren(...kids);
+  if (el.lastElementChild) el.lastElementChild.scrollIntoView({ block: "nearest" });
+}
+
+function addLive(el, turn) {
+  const b = bubble(turn, poolMap());
+  el.append(b.box);
+  b.box.scrollIntoView({ block: "nearest" });
+  return b;
+}
+
+/** 고를 수 있는 명단: 지금 뽑힌 명단 + 저장한 그룹 */
+function sources() {
+  const map = poolMap();
+  return [{ id: "now", label: `지금 뽑힌 명단 (${drawn.length}명)`, people: drawn },
+    ...groups.map((g) => {
+      const people = (g.uuids || []).map((u) => map.get(u)).filter(Boolean);
+      const lost = (g.uuids || []).length - people.length;
+      return { id: g.id, label: `${g.name} (${people.length}명${lost ? `, 풀에서 빠진 ${lost}명 제외` : ""})`, people };
+    })];
+}
+
+function fillSources(select) {
+  const keep = select.value || "now";
+  select.replaceChildren(...sources().map((s) => h("option", { value: s.id, text: s.label })));
+  select.value = [...select.options].some((o) => o.value === keep) ? keep : "now";
+  return sources().find((s) => s.id === select.value);
+}
+
+const personLine = (p) => `${L.SEX[p.sex]} · ${p.age}세 · ${L.REGION[p.region] || p.region} · ${jobKo(p, true)} · ${segName(p.seg)}`;
+
+// ── 기록 저장 ────────────────────────────────────────────────────────────────
+// ponytail: 세션 하나를 문서 하나에 통째로 담는다. 문서 상한은 256KB 이고 라운드·질문 수 상한이 그 안에 들어오게 막는다.
+// 더 긴 대화가 필요해지면 발언을 sessions/<id>/turns 하위 문서로 나눈다.
+function saveSession(s) {
+  if (!db) return;
+  if (!s.ref) s.ref = db.doc("sessions/" + crypto.randomUUID());
+  const { ref, queue, unsaved, ...data } = s;
+  data.updated = new Date().toISOString();
+  s.queue = (s.queue || Promise.resolve()).then(() => ref.set(structuredClone(data))).catch(() => { s.unsaved = true; });
+}
+
+function openSaved(doc) {
+  const { id, ...data } = doc;
+  return { ...structuredClone(data), ref: db.doc("sessions/" + id) };
+}
+
+function renderSessions(el, mode, open) {
+  const list = talk.sessions.filter((s) => s.mode === mode);
+  el.replaceChildren(...(list.length ? list.map((s) => h("li", {},
+    h("button", { type: "button", class: "pick", onclick: () => open(openSaved(s)) },
+      h("span", { class: "pick-name", text: String(s.title || "(제목 없음)") }),
+      h("span", { class: "hint", text: `${String(s.updated || "").slice(0, 16).replace("T", " ")} · 발언 ${(s.turns || []).length}개` }))))
+    : [h("li", { class: "hint", text: db ? "아직 없습니다." : "저장소에 연결되지 않아 기록이 남지 않습니다." })]));
+}
+
+function setBusy(prefix, busy, note) {
+  $(prefix + "-stop").hidden = !busy;
+  for (const id of prefix === "iv" ? ["iv-send"] : ["fg-next", "fg-summary", "fg-start"]) $(id).disabled = busy;
+  if (note != null) $(prefix + "-note").textContent = note;
+}
+
+/** 버튼 하나가 Claude 를 부르는 동안의 공통 처리: 멈춤 버튼, 오류 문구, 한 번에 하나만. */
+async function run(prefix, work) {
+  if (talk.ctl) return;
+  if (!sample) return setBusy(prefix, false, "이 화면에서는 Claude를 부를 수 없습니다. claude.ai에서 열어 주세요.");
+  talk.ctl = new AbortController();
+  setBusy(prefix, true, "");
+  let note = "";
+  try { await work(); } catch (e) { note = errorText(e); }
+  talk.ctl = null;
+  setBusy(prefix, false, note);
+  prefix === "iv" ? renderInterview() : renderFgd();
+}
+
+// ── 1:1 인터뷰 ───────────────────────────────────────────────────────────────
+function renderInterview() {
+  const src = fillSources($("iv-source"));
+  const s = talk.iv.session;
+  $("iv-people").replaceChildren(...(src.people.length ? src.people.map((p) =>
+    h("button", { type: "button", class: "pick" + (s && s.people[0] === p.uuid ? " on" : ""), onclick: () => openInterview(newInterview(p)) },
+      h("span", { class: "pick-name", lang: "ja", text: p.name }), h("span", { class: "hint", text: personLine(p) })))
+    : [h("p", { class: "hint", text: "명단이 비어 있습니다. '패널 꾸리기'에서 사람을 뽑거나 그룹을 저장하세요." })]));
+  renderSessions($("iv-sessions"), "1on1", openInterview);
+
+  const p = s && poolMap().get(s.people[0]);
+  $("iv-empty").hidden = !!p;
+  $("iv-room").hidden = !p;
+  if (!p) {
+    $("iv-empty").textContent = s ? "이 사람은 지금 풀에 없습니다. 다른 사람을 골라 주세요." : "왼쪽에서 인터뷰할 사람을 고르세요.";
+    return;
+  }
+  $("iv-head").replaceChildren(h("span", { class: "detail-name", lang: "ja", text: p.name }), h("span", { class: "detail-meta", text: personLine(p) }),
+    h("div", { class: "tags" }, p.flags.map((f) => h("span", { class: "pill", text: L.FLAG[f] }))));
+  if (!talk.ctl) renderLog($("iv-log"), s);
+  const asked = s.turns.filter((t) => t.who === "user").length;
+  $("iv-send").disabled = !!talk.ctl || asked >= MAX_EXCHANGES;
+  if (asked >= MAX_EXCHANGES) $("iv-note").textContent = `한 인터뷰의 질문 상한(${MAX_EXCHANGES}개)에 도달했습니다. 사람을 다시 눌러 새 인터뷰를 시작하세요.`;
+}
+
+const newInterview = (p) => ({ mode: "1on1", title: `${p.name} 인터뷰`, created: new Date().toISOString(), people: [p.uuid], turns: [] });
+
+function openInterview(s) {
+  if (talk.ctl) return;
+  talk.iv.session = s;
+  $("iv-note").textContent = "";
+  renderInterview();
+  $("iv-input").focus();
+}
+
+function sendInterview() {
+  const s = talk.iv.session, text = $("iv-input").value.trim();
+  if (!s || !text) return;
+  run("iv", async () => {
+    const p = poolMap().get(s.people[0]);
+    const sheet = await profile(p);
+    // 호출은 기억이 없으므로 지침·프로필을 매번 첫 질문 앞에 붙여 보낸다 (user/assistant 가 번갈아 오도록 한 덩어리로)
+    const turns = [...s.turns.map((t) => (t.who === "user"
+      ? { role: "user", content: t.ja } : { role: "assistant", content: `${t.ja}\n===KO===\n${t.ko}` })), { role: "user", content: text }];
+    turns[0] = { role: "user", content: `${RULES}\n\n${sheet}\n\n【ここからインタビューです。インタビュアーの質問】\n${turns[0].content}` };
+    const mine = { who: "user", kind: "q", ja: text, ko: "" };
+    addLive($("iv-log"), mine);
+    const live = addLive($("iv-log"), { who: p.uuid, kind: "say", ja: "", ko: "" });
+    $("iv-input").value = "";
+    try {
+      const reply = await callClaude(turns, live);
+      s.turns.push(mine, { who: p.uuid, kind: "say", ...reply });
+      saveSession(s);
+    } catch (e) {
+      $("iv-input").value = text; // 답을 못 받았으면 질문을 되돌려 놓는다
+      throw e;
+    }
+  });
+}
+
+// ── FGD ─────────────────────────────────────────────────────────────────────
+function transcript(s, people) {
+  let out = "", round = 0;
+  for (const t of s.turns) {
+    if (t.kind === "memo" || t.kind === "summary") continue;
+    if (t.round !== round) { round = t.round; out += `\n【第${round}ラウンド】\n`; }
+    out += `${t.who === "user" || t.who === "mod" ? "司会" : (people.get(t.who) || {}).name}: ${t.ja}\n`;
+  }
+  return out.trim() || "（まだ発言はありません）";
+}
+
+function renderFgd() {
+  const src = fillSources($("fg-source"));
+  const s = talk.fg.session, n = src.people.length;
+  const okSize = n >= 4 && n <= 8;
+  $("fg-members").replaceChildren(...(n ? [h("span", { lang: "ja", text: src.people.map((p) => p.name).join("、") })] : ["명단이 비어 있습니다."]));
+  $("fg-start").textContent = `FGD 시작: 첫 반응 메모 받기 (호출 ${n}건)`;
+  $("fg-start").disabled = !!talk.ctl || !okSize;
+  if (!talk.ctl) $("fg-start-note").textContent = okSize ? "" : `FGD는 4~8명으로 진행합니다. 지금 고른 명단은 ${n}명입니다.`;
+  renderSessions($("fg-sessions"), "fgd", openFgd);
+
+  $("fg-empty").hidden = !!s;
+  $("fg-room").hidden = !s;
+  if (!s) return;
+  const people = poolMap(), here = s.people.map((u) => people.get(u)).filter(Boolean);
+  $("fg-head").replaceChildren(h("span", { class: "detail-name", text: String(s.topic || "") }),
+    h("span", { class: "detail-meta", text: `라운드 ${s.round}/${MAX_ROUNDS} · ${s.aiMod ? "AI 사회자 진행" : "직접 진행"} · 이번에 연 뒤 Claude 호출 ${talk.calls}건` }),
+    h("div", { class: "tags" }, here.map((p) => h("span", { class: "pill", lang: "ja", title: personLine(p), text: p.name }))));
+  if (!talk.ctl) renderLog($("fg-log"), s);
+  const rest = pending(s, here), memos = noMemo(s, here).length;
+  const done = s.round >= MAX_ROUNDS && !rest.length, said = s.turns.some((t) => t.kind === "say");
+  $("fg-next").textContent = rest.length ? `라운드 ${s.round} 이어서 진행 (호출 ${rest.length + memos}건)`
+    : done ? `라운드 상한(${MAX_ROUNDS}) 도달` : `라운드 ${s.round + 1} 진행 (호출 최대 ${here.length + (s.aiMod ? 1 : 0) + memos}건)`;
+  $("fg-next").disabled = !!talk.ctl || done || here.length < 2;
+  $("fg-summary").disabled = !!talk.ctl || !said;
+  $("fg-input").placeholder = s.aiMod ? "직접 질문을 끼워 넣으려면 여기에 쓰세요. 비워 두면 AI 사회자가 진행 가이드대로 묻습니다." : "이번 라운드에 던질 질문을 쓰세요.";
+}
+
+function openFgd(s) {
+  if (talk.ctl) return;
+  talk.fg.session = s;
+  $("fg-note").textContent = "";
+  renderFgd();
+}
+
+function startFgd() {
+  const src = sources().find((x) => x.id === $("fg-source").value);
+  const topic = $("fg-topic").value.trim();
+  if (!topic) { $("fg-start-note").textContent = "주제를 입력해 주세요."; return; }
+  const s = { mode: "fgd", title: topic, topic, guide: $("fg-guide").value.trim(), aiMod: $("fg-ai").checked,
+    created: new Date().toISOString(), people: src.people.map((p) => p.uuid), round: 0, turns: [] };
+  talk.fg.session = s;
+  renderFgd();
+  run("fg", () => collectMemos(s, src.people));
+}
+
+const noMemo = (s, here) => here.filter((p) => !s.turns.some((t) => t.kind === "memo" && t.who === p.uuid));
+/** 지금 라운드에서 아직 말하지 않은 참가자 (중간에 끊겼을 때 이어가기용) */
+const pending = (s, here) => (s.round ? here.filter((p) => !s.turns.some((t) => t.kind === "say" && t.round === s.round && t.who === p.uuid)) : []);
+
+/** 토론 전에 각자 남의 의견을 보지 않고 첫 반응을 적는다 (동조 방지). 한 명 = 호출 한 건. 기록은 보여 주지 않는다. */
+async function collectMemos(s, here) {
+  for (const p of noMemo(s, here)) {
+    const live = addLive($("fg-log"), { who: p.uuid, kind: "memo", ja: "", ko: "" });
+    const memo = await callClaude(`${RULES}\n\n${await profile(p)}\n\n【場面】あなたはグループインタビューに参加します。テーマ: ${s.topic}\n他の参加者の意見を聞く前に、このテーマについてのあなたの最初の正直な反応をメモしてください（2〜4文）。このメモは他の参加者には見えません。`, live);
+    s.turns.push({ who: p.uuid, kind: "memo", round: 0, ...memo });
+    saveSession(s);
+  }
+}
+
+function nextRound() {
+  const s = talk.fg.session;
+  if (!s) return;
+  const people = poolMap(), here = s.people.map((u) => people.get(u)).filter(Boolean);
+  const rest = pending(s, here); // 끊긴 라운드가 있으면 새 질문 없이 남은 사람만 이어서 말한다
+  const asked = rest.length ? "" : $("fg-input").value.trim();
+  if (!rest.length && !asked && !s.aiMod) { $("fg-note").textContent = "이번 라운드에 던질 질문을 써 주세요."; return; }
+  run("fg", async () => {
+    const log = $("fg-log");
+    await collectMemos(s, here);
+    if (!rest.length) await askRound(s, here, people, asked, log);
+    // 참가자 발언: 순서를 섞고, 한 명씩 따로 부른다. 앞사람 발언까지만 보인다.
+    const round = s.round;
+    const order = (rest.length ? rest : here).map((p) => [Math.random(), p]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    for (const p of order) {
+      const memo = s.turns.find((t) => t.kind === "memo" && t.who === p.uuid);
+      const live = addLive(log, { who: p.uuid, kind: "say", ja: "", ko: "" });
+      const reply = await callClaude(`${RULES}\n\n${FGD_RULES}\n\n${await profile(p)}\n\n【場面】グループインタビュー。テーマ: ${s.topic}\n参加者: ${here.map((x) => x.name).join("、")}\n【あなたの最初のメモ（他の人は見ていない）】\n${memo ? memo.ja : "（なし）"}\n\n【これまでの記録】\n${transcript(s, people)}\n\nあなた（${p.name}）の番です。直前の司会の問いかけに答えてください。`, live);
+      s.turns.push({ who: p.uuid, kind: "say", round, ...reply });
+      saveSession(s);
+    }
+  });
+}
+
+/** 라운드의 질문: 내가 쓴 것이 있으면 그것, 없으면 AI 사회자 */
+async function askRound(s, here, people, asked, log) {
+    const round = s.round + 1;
+    log.append(h("div", { class: "round", text: `라운드 ${round}` }));
+    let q;
+    if (asked) {
+      q = { who: "user", kind: "q", ja: asked, ko: "" };
+      addLive(log, q);
+      $("fg-input").value = "";
+    } else {
+      const live = addLive(log, { who: "mod", kind: "q", ja: "", ko: "" });
+      q = { who: "mod", kind: "q", ...(await callClaude(`${MOD_RULES}\n\nテーマ: ${s.topic}\n進行ガイド:\n${s.guide || "（なし）"}\n参加者: ${here.map((p) => p.name).join("、")}\n\n【これまでの記録】\n${transcript(s, people)}\n\n第${round}ラウンド（全${MAX_ROUNDS}ラウンド）の司会の発言を書いてください。`, live)) };
+    }
+    s.round = round;
+    s.turns.push({ ...q, round });
+    saveSession(s);
+}
+
+function summarizeFgd() {
+  const s = talk.fg.session;
+  if (!s) return;
+  run("fg", async () => {
+    const people = poolMap();
+    const memos = s.turns.filter((t) => t.kind === "memo").map((t) => `${(people.get(t.who) || {}).name}: ${t.ja}`).join("\n");
+    const live = addLive($("fg-log"), { who: "mod", kind: "summary", ja: "", ko: "" });
+    const out = await callClaude(`아래는 일본의 아이돌 팬들을 모은 그룹 인터뷰 기록입니다. 한국어로 요약해 주세요.
+- 기록에 있는 내용만 씁니다. 구매율 같은 수치 예측은 하지 않습니다. 누가 말했는지 이름을 붙입니다.
+- 순서: 1) 쟁점별 찬반  2) 가장 날카로운 반발 논리  3) 의견이 갈린 지점  4) 첫 반응 메모와 토론 중 발언이 달라진 사람  5) 1:1로 더 파볼 만한 참가자와 이유
+- 마크다운 기호 없이 번호와 줄바꿈만 씁니다.
+
+주제: ${s.topic}
+
+[토론 전 첫 반응 메모]
+${memos || "(없음)"}
+
+[토론 기록]
+${transcript(s, people)}`, live, true);
+    s.turns.push({ who: "mod", kind: "summary", round: s.round, ...out });
+    saveSession(s);
+  });
+}
+
+// ── 연결 ────────────────────────────────────────────────────────────────────
+function refreshTalk() {
+  if (talk.ctl) return; // 답을 받는 중에는 화면을 다시 그리지 않는다
+  if (!$("view-interview").hidden) renderInterview();
+  if (!$("view-fgd").hidden) renderFgd();
+}
+
+function startTalk() {
+  $("iv-source").addEventListener("change", renderInterview);
+  $("fg-source").addEventListener("change", renderFgd);
+  $("iv-send").addEventListener("click", sendInterview);
+  $("iv-input").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) sendInterview(); });
+  $("fg-start").addEventListener("click", startFgd);
+  $("fg-next").addEventListener("click", nextRound);
+  $("fg-summary").addEventListener("click", summarizeFgd);
+  for (const id of ["iv-stop", "fg-stop"]) $(id).addEventListener("click", () => talk.ctl && talk.ctl.abort());
+  for (const id of ["iv-ko", "fg-ko"]) $(id).addEventListener("change", (e) => {
+    $("iv-ko").checked = $("fg-ko").checked = e.target.checked;
+    for (const log of ["iv-log", "fg-log"]) $(log).classList.toggle("no-ko", !e.target.checked);
+  });
+}
+
+/** 저장소가 연결되면 app.js 가 부른다: 이전 인터뷰·FGD 목록을 받아 온다. */
+function watchSessions() {
+  // ponytail: 목록을 받을 때 기록 전체가 같이 온다(최근 40개). 세션이 많아져 느려지면 목록용 요약 문서를 따로 둔다.
+  db.collection("sessions").orderBy("updated", "desc").limit(40).onSnapshot((snap) => {
+    talk.sessions = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+    refreshTalk();
+  }, () => {});
+}

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TWS 일본 팬 패널</title>
+<meta name="claude:search" content="일본 팬 가상 패널을 꾸리는 리서치 도구. 18~35세 아이돌·K-POP·최애 활동 언급자 2,982명을 성별·나이·지역·직업·덕질 유형·성격으로 좁히고, 번호로 뽑아 그룹으로 저장한 뒤, 그 사람들과 1:1 인터뷰나 FGD(좌담회)를 진행한다. 탭 세 개: 패널 꾸리기, 1:1 인터뷰, FGD. 패널 스크리너, 가상 좌담회, 리크루팅 보드.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<claude-header class="top">
+  <div class="brand">
+    <span class="brand-name">TWS 일본 팬 패널</span>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="단계">
+    <button type="button" role="tab" id="tab-panel" aria-selected="true" aria-controls="view-panel">패널 꾸리기</button>
+    <button type="button" role="tab" id="tab-persona" aria-selected="false" aria-controls="view-persona">페르소나</button>
+    <button type="button" role="tab" id="tab-interview" aria-selected="false" aria-controls="view-interview">1:1 인터뷰</button>
+    <button type="button" role="tab" id="tab-fgd" aria-selected="false" aria-controls="view-fgd">FGD</button>
+  </nav>
+</claude-header>
+
+<div class="shell" id="view-panel" role="tabpanel" aria-labelledby="tab-panel">
+  <aside class="panel" aria-label="컨트롤패널">
+    <div class="panel-head">
+      <h2>컨트롤패널</h2>
+      <button type="button" id="reset" class="btn ghost">조건 초기화</button>
+    </div>
+    <p class="hint">비워 둔 항목은 전체로 봅니다.</p>
+    <div id="controls"></div>
+  </aside>
+
+  <main>
+    <p id="loading" class="notice" role="status">팬 풀을 불러오는 중입니다.</p>
+
+    <section id="summary" class="summary" hidden>
+      <div class="count">
+        <div class="count-num"><span id="n-match">0</span><span class="unit">명</span></div>
+        <div class="count-of">조건에 맞는 사람 · 전체 <span id="n-total">0</span>명 중</div>
+      </div>
+      <dl class="substats">
+        <div><dt>그중 여성</dt><dd id="n-women">0</dd></div>
+        <div><dt>그중 지출 보수형</dt><dd id="n-frugal">0</dd></div>
+      </dl>
+      <p id="active" class="active"></p>
+    </section>
+
+    <section id="dist-wrap" hidden>
+      <h2 class="sr-only">조건에 맞는 사람의 분포</h2>
+      <div id="dist" class="dist"></div>
+    </section>
+
+    <section id="draw" class="block" hidden>
+      <div class="block-head">
+        <h2>뽑기</h2>
+        <p class="hint">1:1은 1명, FGD는 4~8명. 같은 조건과 같은 번호는 항상 같은 사람을 뽑습니다. 이름을 누르면 그 사람의 페르소나를 봅니다.</p>
+      </div>
+      <div class="draw-controls">
+        <label class="field" for="size">인원
+          <input type="number" id="size" min="1" max="50" step="1" inputmode="numeric">
+        </label>
+        <label class="field" for="seed">뽑기 번호
+          <input type="number" id="seed" min="1" max="9999" step="1" inputmode="numeric">
+        </label>
+        <button type="button" id="reroll" class="btn">다른 사람으로 다시 뽑기</button>
+      </div>
+      <p id="draw-note" class="note" role="status"></p>
+      <div class="table-wrap">
+        <table id="roster">
+          <thead><tr>
+            <th scope="col">좌석</th><th scope="col">이름</th><th scope="col">성별</th><th scope="col" class="num">나이</th>
+            <th scope="col">지역</th><th scope="col">직업</th><th scope="col">규모</th><th scope="col">덕질 묶음</th>
+            <th scope="col">지출</th><th scope="col">외향성</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="groups" class="block" hidden>
+      <div class="block-head">
+        <h2>그룹 저장</h2>
+        <p class="hint">지금 뽑힌 명단과 조건을 이름을 붙여 저장합니다.</p>
+      </div>
+      <div class="draw-controls">
+        <label class="field grow" for="group-name">그룹 이름
+          <input type="text" id="group-name" maxlength="60" placeholder="예: 수도권 20대 여성 K-POP 6명" autocomplete="off">
+        </label>
+        <button type="button" id="save" class="btn primary" disabled>이 그룹 저장</button>
+      </div>
+      <p id="save-note" class="note" role="status">저장소에 연결하는 중입니다.</p>
+      <ul id="group-list" class="group-list"></ul>
+    </section>
+
+    <p class="foot">좁히기와 뽑기는 AI를 부르지 않습니다. 번역·1:1·FGD만 Claude를 부르며, 화면을 연 사람의 Claude 사용량을 씁니다. 명단의 일본어는 원본 데이터 그대로입니다.</p>
+  </main>
+</div>
+
+<div class="shell" id="view-persona" role="tabpanel" aria-labelledby="tab-persona" hidden>
+  <aside class="panel" aria-label="사람 고르기">
+    <div class="panel-head"><h2>누구를 볼까요</h2></div>
+    <label class="field" for="pv-source">명단
+      <select id="pv-source"></select>
+    </label>
+    <div id="pv-people" class="picks"></div>
+  </aside>
+  <main>
+    <p id="pv-empty" class="notice">볼 사람이 없습니다. '패널 꾸리기'에서 사람을 뽑거나 그룹을 저장하세요.</p>
+    <article id="detail" class="detail" aria-live="polite"></article>
+    <p class="foot">원본 데이터에 적힌 내용 그대로입니다. 성격은 원본의 5단계 수준(매우 낮음~매우 높음)을 오각형으로 그린 것입니다. 특정 그룹에 대한 태도와 덕질 예산은 정성조사 자료를 결합한 뒤에 붙습니다.</p>
+  </main>
+</div>
+
+<div class="shell" id="view-interview" role="tabpanel" aria-labelledby="tab-interview" hidden>
+  <aside class="panel" aria-label="인터뷰 대상">
+    <div class="panel-head"><h2>누구와 이야기할까요</h2></div>
+    <label class="field" for="iv-source">명단
+      <select id="iv-source"></select>
+    </label>
+    <div id="iv-people" class="picks"></div>
+    <h3 class="side-h">이전 인터뷰</h3>
+    <ul id="iv-sessions" class="picks"></ul>
+  </aside>
+  <main>
+    <p id="iv-empty" class="notice">왼쪽에서 인터뷰할 사람을 고르세요.</p>
+    <section id="iv-room" class="room" hidden>
+      <div id="iv-head" class="detail-head"></div>
+      <label class="check"><input type="checkbox" id="iv-ko" checked> 한국어 번역 보기</label>
+      <div id="iv-log" class="log"></div>
+      <div class="composer">
+        <label class="sr-only" for="iv-input">질문</label>
+        <textarea id="iv-input" rows="3" placeholder="한국어로 질문해도 됩니다. Ctrl+Enter 로 보냅니다."></textarea>
+        <div class="composer-actions">
+          <button type="button" id="iv-send" class="btn primary">질문 보내기 (호출 1건)</button>
+          <button type="button" id="iv-stop" class="btn" hidden>멈추기</button>
+        </div>
+      </div>
+      <p id="iv-note" class="note" role="status"></p>
+    </section>
+    <p class="foot">이 사람은 원본 데이터에 적힌 덕질·취미·생활만으로 답합니다. 특정 그룹(TWS 등)에 대한 태도와 덕질 예산은 아직 없으며, 정성조사 자료를 결합하면 붙습니다. 반응은 반발 논리와 말투를 살피는 용도이고 구매율 같은 수치의 근거가 아닙니다.</p>
+  </main>
+</div>
+
+<div class="shell" id="view-fgd" role="tabpanel" aria-labelledby="tab-fgd" hidden>
+  <aside class="panel" aria-label="FGD 준비">
+    <div class="panel-head"><h2>FGD 준비</h2></div>
+    <label class="field" for="fg-source">참가자 명단 (4~8명)
+      <select id="fg-source"></select>
+    </label>
+    <p id="fg-members" class="hint"></p>
+    <label class="field" for="fg-topic">주제
+      <input type="text" id="fg-topic" maxlength="200" placeholder="예: 좋아하는 그룹의 팬미팅" autocomplete="off">
+    </label>
+    <label class="field" for="fg-guide">진행 가이드 (질문을 한 줄에 하나씩)
+      <textarea id="fg-guide" rows="6" maxlength="3000"></textarea>
+    </label>
+    <label class="check"><input type="checkbox" id="fg-ai" checked> AI 사회자가 진행 (끄면 내가 직접 질문)</label>
+    <p class="hint">주제와 질문에 조사 목적이나 기대하는 결론은 쓰지 마세요. 참가자가 그쪽으로 끌려갑니다.</p>
+    <button type="button" id="fg-start" class="btn primary">FGD 시작</button>
+    <p id="fg-start-note" class="note" role="status"></p>
+    <h3 class="side-h">이전 FGD</h3>
+    <ul id="fg-sessions" class="picks"></ul>
+  </aside>
+  <main>
+    <p id="fg-empty" class="notice">왼쪽에서 명단과 주제를 정하고 시작하세요. 시작하면 참가자마다 다른 사람 의견을 보지 않은 첫 반응 메모부터 받습니다.</p>
+    <section id="fg-room" class="room" hidden>
+      <div id="fg-head" class="detail-head"></div>
+      <label class="check"><input type="checkbox" id="fg-ko" checked> 한국어 번역 보기</label>
+      <div id="fg-log" class="log"></div>
+      <div class="composer">
+        <label class="sr-only" for="fg-input">이번 라운드 질문</label>
+        <textarea id="fg-input" rows="2"></textarea>
+        <div class="composer-actions">
+          <button type="button" id="fg-next" class="btn primary">다음 라운드</button>
+          <button type="button" id="fg-summary" class="btn">한국어 요약 만들기 (호출 1건)</button>
+          <button type="button" id="fg-stop" class="btn" hidden>멈추기</button>
+        </div>
+      </div>
+      <p id="fg-note" class="note" role="status"></p>
+    </section>
+    <p class="foot">참가자 한 명이 한 번의 호출입니다. 참가자는 원본 데이터에 적힌 덕질·취미·생활만으로 답하며, 특정 그룹에 대한 태도는 정성조사 자료를 결합한 뒤에 붙습니다. 반응은 반발 논리와 말투를 살피는 용도이고 구매율 같은 수치의 근거가 아닙니다.</p>
+  </main>
+</div>
+
+<script src="labels.js"></script>
+<script src="talk.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

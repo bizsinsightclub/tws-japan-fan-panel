@@ -1,0 +1,8 @@
+[project]
+name = "tws-panel"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "duckdb>=2.0.1",
+    "streamlit>=1.68.0",
+]

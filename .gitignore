@@ -1,0 +1,11 @@
+# 원본 데이터셋(2.6GB)은 올리지 않는다. NVIDIA Nemotron-Personas-Finance-Japan 을 따로 받아 이 폴더에 둔다.
+nemotron-personas-finance-dataset-ja_jp_v1.0.0/
+# 정성조사 원문과 그 가공본은 회사 자료다. GitHub 반출은 승인 전.
+data/raw/
+data/qual/
+outputs/
+.venv/
+__pycache__/
+.playwright-mcp/
+.omc/
+.env
