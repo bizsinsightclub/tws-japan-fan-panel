@@ -203,10 +203,17 @@ tbody tr:hover { background: rgba(255, 255, 255, 0.04); }
 .fandom { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 6px; line-height: 1.8; }
 .fandom li::marker { color: var(--accent); }
 /* 글은 왼쪽 한 줄기로 이어지고, 성격 차트는 그 옆 칸에 따로 선다 (차트 높이가 글 사이를 벌리지 않게) */
-.persona-top { display: grid; grid-template-columns: minmax(0, 56em) 280px; gap: 20px 36px; align-items: start; justify-content: start; }
+.persona-top { display: grid; grid-template-columns: minmax(0, 56em) minmax(280px, 1fr); gap: 20px 36px; align-items: start; }
 .radar-wrap { margin: 0; padding: 14px 8px 6px; border-radius: 16px; background: var(--raised); border: 1px solid var(--line); }
+.radar-wrap figure { margin: 0; }
+.tips { margin-top: 8px; padding: 16px 12px 12px; border-top: 1px solid var(--line); }
+.tips h3 { margin: 0 0 12px; font-size: 15px; font-weight: 600; line-height: 1.35; letter-spacing: -0.015em; }
+.tips h3 .hint { font-weight: 400; margin-left: 6px; }
+.tips ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px 28px; }
+.tips li { display: flex; flex-direction: column; gap: 3px; font-size: 14px; line-height: 1.65; }
+.tip-k { color: var(--accent); font-size: 13px; font-weight: 600; line-height: 1.5; letter-spacing: 0; }
 .radar-wrap figcaption { padding: 0 8px; color: var(--muted); font-size: 13px; letter-spacing: 0; }
-.radar { display: block; width: 264px; max-width: 100%; height: auto; }
+.radar { display: block; width: 100%; max-width: 340px; height: auto; margin: 0 auto; }
 .radar-grid { fill: none; stroke: #3a3a43; stroke-width: 1; }
 .radar-area { fill: var(--series); fill-opacity: 0.28; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; }
 .radar-dot { fill: var(--accent); stroke: var(--raised); stroke-width: 2; }
@@ -257,6 +264,14 @@ textarea { resize: vertical; min-height: 2.8em; line-height: 1.6; }
 
 .foot { color: #84848f; font-size: 13px; line-height: 1.65; letter-spacing: 0; max-width: 60em; padding: 4px; }
 
+/* 화면이 좁으면 성격 칸을 글 아래로 내려 가로를 다 쓰고, 그 안에서 차트와 요령을 나란히 둔다 */
+@media (max-width: 1700px) {
+  .persona-top { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 1160px) and (max-width: 1700px) {
+  .radar-wrap { display: grid; grid-template-columns: 320px minmax(0, 1fr); align-items: center; }
+  .tips { margin-top: 0; padding: 8px 12px 8px 24px; border-top: 0; border-left: 1px solid var(--line); }
+}
 @media (max-width: 860px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   .panel { position: static; max-height: none; margin: 16px 16px 0; }

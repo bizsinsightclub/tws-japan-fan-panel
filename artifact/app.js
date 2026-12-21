@@ -298,10 +298,31 @@ function radar(p) {
     }));
 }
 
+/** 성격 수준별 1:1 진행 요령. [낮을 때, 높을 때]. 원본 데이터의 서술이 아니라 면접 진행의 일반 요령이다. */
+const TIPS = {
+  e: ["외향성", "답이 짧습니다. 예·아니오로 끝나는 질문을 피하고 '마지막으로 라이브에 간 날을 처음부터 말해 달라'처럼 장면을 물으세요. 한 번에 하나만 묻고, 짧은 답을 동의로 읽지 않습니다.",
+    "말이 많고 이야기가 넓게 퍼집니다. 긴 답에서 하나를 집어 '그중 그건 언제, 얼마였나요'처럼 좁혀 물으세요. 분위기로 한 말과 실제로 한 행동을 나눠서 확인합니다."],
+  a: ["친화성", "비판을 돌려 말하지 않습니다. 반발 논리를 얻기 좋은 상대이니 설득하거나 해명하지 말고 '왜 그런지', '어떻게 바뀌면 달라지는지'를 이어서 물으세요.",
+    "상대에 맞춰 좋게 말하는 편입니다. '어떠세요' 대신 '아쉬운 점을 하나 꼽는다면', '친구가 산다고 하면 말릴 이유는'처럼 반대 의견을 말할 자리를 만들어 주세요."],
+  o: ["개방성", "익숙한 것을 고르고 가정 질문에는 답이 막힙니다. '만약' 대신 지금 하는 덕질과 비교해 묻고('지금 사는 굿즈와 비교하면'), 콘셉트는 실물 예시로 보여 주세요.",
+    "새로운 것과 가정 질문에 잘 반응합니다. 낯선 기획안을 던져도 되지만, 흥미를 보이는 것과 실제로 돈·시간을 쓰는 것은 따로 물으세요."],
+  c: ["성실성", "즉흥적으로 움직입니다. 계획이나 예산을 묻기보다 최근에 충동적으로 산 것·간 곳과 그 계기를 물으세요. 숫자는 대략으로만 받아들입니다.",
+    "계획하고 따져 보는 편입니다. 예산·일정·우선순위를 숫자로 물어도 답이 나옵니다. 사기 전에 무엇을 비교하고 확인하는지 순서대로 물으세요."],
+  n: ["예민함", "웬만한 일에 동요하지 않아 불만을 '괜찮다'로 넘깁니다. '불편했던 점' 대신 '귀찮아서 그만둔 일', '어느새 안 하게 된 것'처럼 행동으로 물으세요.",
+    "걱정을 크게 느낍니다. 티켓 낙첨, 돈을 쓰고 후회한 일, 주변 시선 같은 걱정거리를 물으면 망설이는 이유가 구체적으로 나옵니다. 몰아붙이는 질문은 피하세요."],
+};
+/** 보통이 아닌 항목만, 많이 치우친 것부터. */
+function interviewTips(p) {
+  return Object.entries(TIPS).map(([k, [name, low, high]]) => ({ name, level: p[k], d: LEVELS.indexOf(p[k]) - 2, low, high }))
+    .filter((t) => t.d).sort((x, y) => Math.abs(y.d) - Math.abs(x.d))
+    .map((t) => h("li", {}, h("span", { class: "tip-k", text: `${t.name} ${L.LEVEL[t.level]}` }), h("span", { text: t.d < 0 ? t.low : t.high })));
+}
+
 function renderDetail(p) {
   if (!p) return $("detail").replaceChildren();
   const tr = translations.get(p.uuid), ko = !!tr && showTr;
   const mode = ko ? "(번역)" : "(원문)";
+  const tips = interviewTips(p);
   const original = (key) => (ko && tr[key] ? h("span", { text: tr[key] }) : h("span", { lang: "ja", text: p[key] }));
   $("detail").replaceChildren(
     h("div", { class: "detail-head" },
@@ -325,7 +346,11 @@ function renderDetail(p) {
       h("dt", { text: "취미 " + mode }), h("dd", {}, original("hobbies")),
       h("dt", { text: "한 줄 소개 " + mode }), h("dd", {}, original("persona")),
       h("dt", { text: "돈에 대한 서술 " + mode }), h("dd", {}, original("finance"), h("div", { class: "hint", text: "회사 예산 이야기가 섞여 있을 수 있습니다." }))),
-      h("figure", { class: "radar-wrap" }, h("figcaption", { text: "성격" }), radar(p))));
+      h("aside", { class: "radar-wrap" },
+        h("figure", {}, h("figcaption", { text: "성격" }), radar(p)),
+        h("div", { class: "tips" },
+          h("h3", {}, "1:1 인터뷰 진행 요령 ", h("span", { class: "hint", text: "성격 수준에 따른 일반 요령" })),
+          h("ul", {}, tips.length ? tips : h("li", {}, h("span", { text: "두드러진 항목이 없습니다. 가벼운 덕질 이야기 → 구체적인 경험 → 거슬리는 점 순서로 진행하세요." })))))));
 }
 
 function renderBadges() {
