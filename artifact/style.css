@@ -279,6 +279,32 @@ textarea { resize: vertical; min-height: 2.8em; line-height: 1.6; }
 
 .foot { color: #84848f; font-size: 13px; line-height: 1.65; letter-spacing: 0; max-width: 60em; padding: 4px; }
 
+/* 사용법 안내: 밝은 칸(.tour-hole)의 바깥 그림자가 나머지 화면을 어둡게 덮고, 안내 창(.tour-pop)이 그 옆에 뜬다 */
+.tour-hole { position: fixed; z-index: 1000; border-radius: 14px; pointer-events: none; box-shadow: 0 0 0 2px var(--accent), 0 0 0 200vmax rgba(0, 0, 0, 0.78); }
+body.touring { padding-bottom: 70vh; } /* 맨 아래에 있는 칸도 화면 위쪽으로 올릴 수 있게 */
+.tour-hole.none { box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.78); }
+.tour-pop {
+  position: fixed; z-index: 1001; width: min(390px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px; padding: 14px 18px 16px;
+  border-radius: 18px; background: var(--raised); border: 1px solid var(--accent); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
+}
+.tour-pop p, .tour-pop ol, .tour-pop h3 { margin: 0; }
+.tour-top { display: flex; align-items: flex-start; gap: 8px; }
+.tour-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-right: auto; }
+.tour-tab, .tour-x { border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; font: 500 12px/1.5 var(--font-body); letter-spacing: 0; }
+.tour-tab { padding: 2px 9px; border-radius: 999px; }
+.tour-tab:hover, .tour-x:hover { color: var(--ink); border-color: var(--accent); }
+.tour-tab[aria-current] { background: var(--select); color: var(--on-select); border-color: transparent; font-weight: 600; }
+.tour-x { flex: none; width: 26px; height: 26px; border-radius: 50%; font-size: 16px; line-height: 1; }
+.tour-count { color: var(--muted); font-size: 12px; letter-spacing: 0; }
+.tour-pop h3 { font: 600 18px/1.35 var(--font-body); letter-spacing: -0.02em; text-wrap: balance; }
+.tour-what { font-size: 14.5px; line-height: 1.65; }
+.tour-label { color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: 0; }
+.tour-pop ol { padding-left: 1.35em; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.65; }
+.tour-pop li::marker { color: var(--accent); font-weight: 600; }
+.tour-note { padding-left: 10px; border-left: 2px solid var(--sun); color: var(--muted); font-size: 13px; line-height: 1.6; letter-spacing: 0; }
+.tour-nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; }
+
 /* 화면이 좁으면 성격 칸을 글 아래로 내려 가로를 다 쓰고, 그 안에서 차트와 요령을 나란히 둔다 */
 @media (max-width: 1700px) {
   .persona-top { grid-template-columns: minmax(0, 1fr); }
