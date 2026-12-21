@@ -307,6 +307,32 @@ body.touring { padding-bottom: 70vh; } /* 맨 아래에 있는 칸도 화면 위
 .tour-note { padding-left: 10px; border-left: 2px solid var(--sun); color: var(--muted); font-size: 13px; line-height: 1.6; letter-spacing: 0; }
 .tour-nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; }
 
+/* 설정 창: 지금 쓰는 지침을 보여 준다. 머리줄은 고정, 본문만 스크롤 */
+.top-tools { display: flex; gap: 8px; }
+#settings {
+  width: min(880px, calc(100vw - 24px)); max-height: calc(100dvh - 48px); padding: 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 22px; background: var(--surface); color: var(--ink);
+}
+#settings[open] { display: flex; flex-direction: column; }
+#settings::backdrop { background: rgba(0, 0, 0, 0.72); }
+.set-top { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 20px 24px 14px; border-bottom: 1px solid var(--line); }
+.set-top > div { flex: 1 1 280px; }
+.set-top h2, .set-top p, .set-sec h3, .set-sec p, .set-rules, .set-flow, .set-flow dd { margin: 0; }
+.set-top h2 { font: 600 20px/1.3 var(--font-body); letter-spacing: -0.02em; }
+#set-body { overflow-y: auto; padding: 4px 24px 24px; }
+.set-sec { display: flex; flex-direction: column; gap: 10px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+.set-sec:last-child { border-bottom: 0; padding-bottom: 0; }
+.set-sec h3 { font: 600 17px/1.35 var(--font-body); letter-spacing: -0.02em; }
+.set-head { padding: 10px 14px; border-radius: 12px; background: var(--raised); font-size: 14.5px; line-height: 1.65; }
+.set-rules { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.set-rules li { display: flex; flex-direction: column; gap: 2px; padding-left: 12px; border-left: 2px solid var(--line); max-width: 46em; }
+.set-rules strong { color: var(--accent); font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.set-rules span, .set-flow dd { font-size: 14.5px; line-height: 1.7; }
+#settings [lang="ja"] { font-family: var(--font-ja, var(--font-body)); letter-spacing: 0; line-height: 1.8; }
+.set-flow { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 18px; }
+.set-flow dt { color: var(--accent); font-size: 13px; font-weight: 600; letter-spacing: 0; line-height: 1.9; }
+@media (max-width: 600px) { .set-flow { grid-template-columns: minmax(0, 1fr); gap: 2px; } .set-flow dd { margin-bottom: 10px; } }
+
 /* 화면이 좁으면 성격 칸을 글 아래로 내려 가로를 다 쓰고, 그 안에서 차트와 요령을 나란히 둔다 */
 @media (max-width: 1700px) {
   .persona-top { grid-template-columns: minmax(0, 1fr); }
