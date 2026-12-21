@@ -256,6 +256,21 @@ textarea { resize: vertical; min-height: 2.8em; line-height: 1.6; }
 .composer { display: flex; flex-direction: column; gap: 10px; }
 .composer-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
+/* 자극물 카드 · 인지 단계 */
+.card-form { max-width: 46em; gap: 16px; }
+.card-form h2 { font-size: 20px; }
+.card-form input[type="file"] { font-size: 13px; color: var(--muted); }
+.card-form .btn { align-self: flex-start; }
+.card-preview img, .msg.card img { display: block; max-width: min(100%, 360px); max-height: 280px; border-radius: 12px; border: 1px solid var(--line); }
+.card-pick { display: flex; gap: 8px; flex-wrap: wrap; }
+.card-pick select { flex: 1 1 240px; width: auto; }
+.aware { display: inline-flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.aware select { width: auto; padding: 6px 10px; font-size: 14px; }
+.aware-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.msg.card { background: var(--accent-soft); border: 1px solid var(--accent); color: var(--ink); }
+.msg.card .msg-ja { line-height: 1.7; }
+.msg.card .msg-who .hint { color: var(--accent); opacity: 1; font-weight: 600; }
+
 .group-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .group-item { border-radius: 16px; padding: 16px 18px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; }
 .group-name { font-weight: 600; }

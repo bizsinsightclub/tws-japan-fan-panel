@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TWS 일본 팬 패널</title>
-<meta name="claude:search" content="일본 팬 가상 패널을 꾸리는 리서치 도구. 18~35세 아이돌·K-POP·최애 활동 언급자 2,982명을 성별·나이·지역·직업·덕질 유형·성격으로 좁히고, 번호로 뽑아 그룹으로 저장한 뒤, 그 사람들과 1:1 인터뷰나 FGD(좌담회)를 진행한다. 탭 네 개: 패널 꾸리기, 페르소나, 1:1 인터뷰, FGD. 검은 바탕에 둥근 카드, 라벤더와 노랑 포인트의 대시보드. 패널 스크리너, 가상 좌담회, 리크루팅 보드.">
+<meta name="claude:search" content="일본 팬 가상 패널을 꾸리는 리서치 도구. 18~35세 아이돌·K-POP·최애 활동 언급자 2,982명을 성별·나이·지역·직업·덕질 유형·성격으로 좁히고, 번호로 뽑아 그룹으로 저장한 뒤, 그 사람들과 1:1 인터뷰나 FGD(좌담회)를 진행한다. 대화 중에 보여 줄 자극물 카드(글과 이미지)를 직접 써 두고, 사람마다 인지 단계를 정할 수 있다. 탭 다섯 개: 패널 꾸리기, 페르소나, 자극물 카드, 1:1 인터뷰, FGD. 검은 바탕에 둥근 카드, 라벤더와 노랑 포인트의 대시보드. 패널 스크리너, 가상 좌담회, 리크루팅 보드.">
 <meta name="color-scheme" content="dark">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://unpkg.com/pretendard-jp@1.3.9/dist/web/variable/pretendardvariable-jp-dynamic-subset.css">
@@ -19,6 +19,7 @@
   <nav class="tabs" role="tablist" aria-label="단계">
     <button type="button" role="tab" id="tab-panel" aria-selected="true" aria-controls="view-panel">패널 꾸리기</button>
     <button type="button" role="tab" id="tab-persona" aria-selected="false" aria-controls="view-persona">페르소나</button>
+    <button type="button" role="tab" id="tab-cards" aria-selected="false" aria-controls="view-cards">자극물 카드</button>
     <button type="button" role="tab" id="tab-interview" aria-selected="false" aria-controls="view-interview">1:1 인터뷰</button>
     <button type="button" role="tab" id="tab-fgd" aria-selected="false" aria-controls="view-fgd">FGD</button>
   </nav>
@@ -115,6 +116,43 @@
   </main>
 </div>
 
+<div class="shell" id="view-cards" role="tabpanel" aria-labelledby="tab-cards" hidden>
+  <aside class="panel" aria-label="카드 목록">
+    <div class="panel-head"><h2>자극물 카드</h2><button type="button" id="cd-new" class="btn ghost">새 카드</button></div>
+    <p class="hint">인터뷰·FGD 중에 참가자에게 보여 줄 자료입니다. 한 장에 한 가지만 담으세요.</p>
+    <ul id="cd-list" class="picks"></ul>
+  </aside>
+  <main>
+    <section class="detail card-form">
+      <h2 id="cd-heading">새 카드</h2>
+      <label class="field" for="cd-title">제목
+        <input type="text" id="cd-title" maxlength="80" autocomplete="off" placeholder="예: 그룹 한 줄 소개">
+      </label>
+      <label class="field" for="cd-body">내용
+        <textarea id="cd-body" rows="8" maxlength="2000" placeholder="참가자가 읽게 될 글입니다."></textarea>
+      </label>
+      <p class="hint">한국어로 써도 됩니다(참가자는 일본어로 본 것으로 받아들입니다). '화제의', '완성도 높은' 같은 평가하는 말 없이 사실만 적으면 반응이 덜 끌려갑니다. 영상과 노래는 볼 수도 들을 수도 없으니 장면과 가사를 글로 풀어 적어 주세요.</p>
+      <div class="field">
+        <label for="cd-file">이미지 (선택)</label>
+        <input type="file" id="cd-file" accept="image/jpeg,image/png,image/webp,image/gif">
+        <div id="cd-preview" class="card-preview"></div>
+        <button type="button" id="cd-noimg" class="btn small" hidden>이미지 빼기</button>
+        <span id="cd-imgnote" class="hint"></span>
+      </div>
+      <label class="field" for="cd-known">이 내용을 이미 아는 사람
+        <select id="cd-known"></select>
+      </label>
+      <p class="hint">'아무도 모름'이면 대화 중에 보여 줬을 때만 압니다. 단계를 정하면 인지 단계가 그 이상인 사람은 대화 전부터 이 내용을 아는 상태로 답합니다.</p>
+      <div class="composer-actions">
+        <button type="button" id="cd-save" class="btn primary">저장</button>
+        <button type="button" id="cd-delete" class="btn" hidden>삭제</button>
+      </div>
+      <p id="cd-note" class="note" role="status"></p>
+    </section>
+    <p class="foot">카드는 AI를 부르지 않고 저장됩니다. 보여 준 카드는 그 인터뷰·FGD 기록에 그대로 남고, 그 뒤의 모든 질문에 다시 실려 가므로 참가자는 대화가 끝날 때까지 기억합니다. 카드를 지워도 이미 보여 준 기록은 남습니다.</p>
+  </main>
+</div>
+
 <div class="shell" id="view-interview" role="tabpanel" aria-labelledby="tab-interview" hidden>
   <aside class="panel" aria-label="인터뷰 대상">
     <div class="panel-head"><h2>누구와 이야기할까요</h2></div>
@@ -129,9 +167,15 @@
     <p id="iv-empty" class="notice">왼쪽에서 인터뷰할 사람을 고르세요.</p>
     <section id="iv-room" class="room" hidden>
       <div id="iv-head" class="detail-head"></div>
+      <div id="iv-aware" class="aware-row"></div>
       <label class="check"><input type="checkbox" id="iv-ko" checked> 한국어 번역 보기</label>
       <div id="iv-log" class="log"></div>
       <div class="composer">
+        <div class="card-pick">
+          <label class="sr-only" for="iv-card">보여 줄 카드</label>
+          <select id="iv-card"></select>
+          <button type="button" id="iv-show" class="btn">카드 보여 주기 (호출 없음)</button>
+        </div>
         <label class="sr-only" for="iv-input">질문</label>
         <textarea id="iv-input" rows="3" placeholder="한국어로 질문해도 됩니다. Ctrl+Enter 로 보냅니다."></textarea>
         <div class="composer-actions">
@@ -174,6 +218,11 @@
       <label class="check"><input type="checkbox" id="fg-ko" checked> 한국어 번역 보기</label>
       <div id="fg-log" class="log"></div>
       <div class="composer">
+        <div class="card-pick">
+          <label class="sr-only" for="fg-card">보여 줄 카드</label>
+          <select id="fg-card"></select>
+          <button type="button" id="fg-show" class="btn">카드 보여 주기 (호출 없음)</button>
+        </div>
         <label class="sr-only" for="fg-input">이번 라운드 질문</label>
         <textarea id="fg-input" rows="2"></textarea>
         <div class="composer-actions">
@@ -191,6 +240,7 @@
 
 <script src="labels.js"></script>
 <script src="docx.js"></script>
+<script src="cards.js"></script>
 <script src="talk.js"></script>
 <script src="app.js"></script>
 </body>

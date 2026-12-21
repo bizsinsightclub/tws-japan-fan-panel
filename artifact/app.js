@@ -339,6 +339,7 @@ function renderDetail(p) {
       h("dl", {},
         h("dt", { text: "직업" }), h("dd", { title: p.job, text: jobKo(p, true) }),
         h("dt", { text: "덕질" }), h("dd", { class: "tags" }, h("span", { class: "pill", text: segName(p.seg) }), p.flags.map((f) => h("span", { class: "pill", text: L.FLAG[f] }))),
+        h("dt", { text: "인지 단계" }), h("dd", {}, awareField(p)),
         h("dt", { text: "가치관·생활" }), h("dd", { class: "tags" }, p.frugal && h("span", { class: "pill on", text: "지출 보수형" }),
           p.aspects.length ? p.aspects.map((a) => h("span", { class: "pill", text: L.ASPECT[a] || a })) : "태그 없음"),
       h("dt", { text: "덕질 관련 서술 " + mode }), h("dd", {}, !p.fandom.length
@@ -506,7 +507,7 @@ async function connectDb() {
 }
 
 // ── 탭: 패널 꾸리기 / 1:1 인터뷰 / FGD ─────────────────────────────────────────
-const VIEWS = ["panel", "persona", "interview", "fgd"];
+const VIEWS = ["panel", "persona", "cards", "interview", "fgd"];
 function showView(v) {
   view = VIEWS.includes(v) ? v : "panel";
   for (const name of VIEWS) {
@@ -514,6 +515,7 @@ function showView(v) {
     $("tab-" + name).setAttribute("aria-selected", String(name === view));
   }
   if (view === "persona") renderPersona();
+  if (view === "cards") renderCards();
   refreshTalk();
 }
 
@@ -550,11 +552,22 @@ async function start(saved) {
   for (const name of VIEWS) $("tab-" + name).addEventListener("click", () => showView(name));
   $("pv-source").addEventListener("change", () => { personId = null; renderPersona(); });
   startTalk();
+  startCards();
+  if (saved && saved.card) { // 쓰던 카드를 되돌린다 (새 버전이 올라와 화면이 다시 열렸을 때)
+    Object.assign(edit, { id: saved.card.id || null, image: saved.card.image || null });
+    $("cd-title").value = saved.card.title || ""; $("cd-body").value = saved.card.body || ""; $("cd-known").value = String(saved.card.known || 0);
+  }
   showView(saved && saved.view);
-  window.claude?.hot?.snapshot?.(() => ({ state, groupName: $("group-name").value, view }));
-  connectDb().then(() => db && watchSessions());
+  window.claude?.hot?.snapshot?.(() => ({ state, groupName: $("group-name").value, view,
+    card: { id: edit.id, image: edit.image, title: $("cd-title").value, body: $("cd-body").value, known: +$("cd-known").value } }));
+  connectDb().then(() => { if (db) { watchSessions(); watchCards(); } });
   window.claude?.use?.("downloads").then((d) => { downloads = d || null; refreshTalk(); });
-  window.claude?.use?.("sample").then((fn) => { sample = fn || null; renderPersona(); refreshTalk(); });
+  window.claude?.use?.("sample").then((fn) => {
+    sample = fn || null;
+    renderPersona();
+    refreshTalk();
+    if (sample) sample.limits().then((l) => { imgLimits = (l && l.images) || null; renderCards(); }, () => {});
+  });
 }
 
 if (window.claude?.hot?.ready) window.claude.hot.ready(start);

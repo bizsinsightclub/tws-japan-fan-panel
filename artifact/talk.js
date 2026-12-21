@@ -19,6 +19,8 @@ const RULES = `あなたは市場調査の対象者として、下のプロフ�
 - 与えられたプロフィールや資料、自分の生活・お金の事情から外れることは作りません。関心がないこと、知らないことは正直にそう言います。特定のグループ名・メンバー名・作品名がプロフィールにないときは勝手に決めず、「推し」「好きなグループ」と言います。知らないグループについて聞かれたら、知らない立場のまま答えます。
 - 企画や商品をむやみに褒めません。自分の予算の上限と機会費用（遠征費・生活費・時間の制約）から見て、引っかかる点や買わない理由を具体的に言います。
 - 収入や予算の正確な数字は与えられていません。金額を聞かれたら、自分の仕事・年齢・暮らしから無理のない範囲を「だいたい」で答え、断定しません。
+- プロフィールに「前から知っていること」があれば、それがあなたのもともと知っている範囲です。それ以外は知りません。
+- 「資料」として見せられたものは、その場で初めて見たものとして、書かれている内容と画像に写っているものだけを手がかりに、自分の感覚で反応します。資料が韓国語で書かれていても、日本語で見たものとして受け取ります。一度見た資料は、そのあとの会話でも覚えています。画像は「画像1」「画像2」の順に添付されています。
 - 年齢・性格・地域に合った自然な日本語の話し言葉で話します。長さは性格に合わせ、ふつうは2〜5文です。
 - 出力形式: まず日本語の返答だけを書き、次に「===KO===」とだけ書いた行を置き、その下に返答の韓国語訳を書きます。ほかのことは書きません。`;
 
@@ -30,6 +32,7 @@ const FGD_RULES = `【グループインタビューでの振る舞い】
 const MOD_RULES = `あなたはグループインタビューの司会者です。
 - 中立を保ち、誘導質問をしません。調査の目的や望ましい結論を推測して口にしません。参加者の意見を評価しません。
 - 進行ガイドの質問を上から順に扱います。まだ聞いていない次の質問に進むか、直前の発言で意見が分かれた点・理由があいまいな点を一つだけ掘り下げます。進行ガイドがなければ、テーマについて開かれた質問をします。
+- 直前に資料が見せられていれば、まずその資料を見た率直な感想を開かれた形で聞きます。資料の内容を評価したり、勧めたりしません。
 - 発言の少ない参加者がいれば、名前を呼んで水を向けます。
 - 1回の発言は1〜3文です。
 - 出力形式: まず日本語の発言だけを書き、次に「===KO===」とだけ書いた行を置き、その下に韓国語訳を書きます。ほかのことは書きません。`;
@@ -46,8 +49,28 @@ function loadDetail(uuid) {
   return detailChunks.get(key).then((m) => m.get(uuid) || {});
 }
 
+/** 카드 한 장을 글로. ref 는 같이 보낸 이미지의 번호를 붙여 준다(없으면 이미지가 있다는 말만). */
+const cardText = (c, ref) => `「${c.title}」\n${c.body}${c.image ? "\n" + (ref ? ref(c) : "（画像あり）") : ""}`;
+
+/** 이번 호출에 필요한 것: 프로필 시트 + 같이 보낼 이미지(이 사람이 이미 아는 카드와 이 세션에서 보여 준 카드의 것).
+ *  호출은 기억이 없으므로 보여 준 카드와 이미지를 매번 다시 보낸다. 이것이 대화 중의 기억이다. */
+async function material(s, p) {
+  const got = [];
+  if (imgLimits) {
+    for (const c of [...knownCards(p), ...s.turns.filter((t) => t.kind === "card").map((t) => t.card)]) {
+      if (!c.image || got.some((x) => x.id === c.image.id)) continue;
+      const blob = await cardBlob(c.image).catch(() => null);
+      if (blob) got.push({ id: c.image.id, blob });
+    }
+  }
+  const use = imgLimits ? got.slice(-imgLimits.maxCount) : []; // 상한을 넘으면 최근 것만
+  const ref = (c) => { const i = use.findIndex((x) => x.id === c.image.id); return i >= 0 ? `（画像${i + 1}）` : "（画像あり。ここでは表示されていません）"; };
+  return { sheet: await profile(p, ref), images: use.map((x) => x.blob), ref };
+}
+
 /** 한 사람의 프로필 시트. 덕질을 맨 앞에, 돈은 참고로 맨 뒤에 둔다. */
-async function profile(p) {
+async function profile(p, ref) {
+  const known = knownCards(p);
   const d = await loadDetail(p.uuid).catch(() => ({}));
   const line = (label, v) => (v ? `${label}: ${v}\n` : "");
   return `【あなたのプロフィール】
@@ -58,7 +81,10 @@ async function profile(p) {
 ${line("価値観・生活", p.aspects.join("、"))}
 ■ 推し活・アイドルとの関わり（話の中心）
 ${p.fandom.length ? p.fandom.map((s) => "- " + s).join("\n") : "- 推し活をしている（くわしい記述はない）"}
-${line("趣味", p.hobbies)}${line("趣味リスト", d.hobby_list)}
+${line("趣味", p.hobbies)}${line("趣味リスト", d.hobby_list)}${known.length ? `
+■ このインタビューの前から知っていること（${JA_AWARE[levelOf(p)]}）
+${known.map((c) => "- " + cardText(c, ref)).join("\n")}
+` : ""}
 ■ 人となり
 ${line("ひとこと", p.persona)}${line("くわしく", d.detailed)}${line("文化的背景", d.culture)}${line("遠出・旅行", d.travel)}${line("仕事ぶり", d.work)}
 ■ お金（参考）
@@ -78,12 +104,14 @@ function errorText(e) {
   if (code === "rate_limited") return "Claude 사용량 제한에 걸렸습니다. 잠시 뒤 다시 눌러 주세요.";
   if (code === "session_expired") return "로그인이 만료됐습니다. 다시 로그인한 뒤 눌러 주세요.";
   if (code === "refused") return "Claude가 이 질문에는 답하지 않았습니다. 질문을 바꿔 보세요.";
+  if (code === "image_rejected") return "카드의 이미지를 Claude가 받지 못했습니다. '자극물 카드' 탭에서 다른 이미지 파일로 바꿔 주세요.";
+  if (code === "images_unavailable") return "이 화면에서는 이미지를 보낼 수 없습니다. 다시 누르면 글만 보냅니다.";
   if (code === "prompt_too_large") return "대화가 너무 길어졌습니다. 새로 시작해 주세요.";
   return "답을 받지 못했습니다. 다시 눌러 주세요.";
 }
 
 /** Claude 를 한 번 부른다. 글이 써지는 동안 live(말풍선)에 그대로 비춘다. */
-async function callClaude(input, live, plain) {
+async function callClaude(input, live, plain, images) {
   if (!sample) throw { code: "not_granted" };
   talk.calls++;
   const paint = (text) => {
@@ -93,7 +121,7 @@ async function callClaude(input, live, plain) {
     live.box.scrollIntoView({ block: "nearest" });
   };
   live.ja.textContent = "생각하는 중…";
-  const res = await sample(input, { cache: false, modelTier: "default", signal: talk.ctl.signal, onText: ({ text }) => paint(text) });
+  const res = await sample(input, { cache: false, modelTier: "default", signal: talk.ctl.signal, onText: ({ text }) => paint(text), ...(images && images.length ? { images } : {}) });
   paint(res.text);
   return plain ? { ja: "", ko: res.text.trim() } : splitReply(res.text);
 }
@@ -103,7 +131,14 @@ const poolMap = () => new Map(pool.map((p) => [p.uuid, p]));
 const whoName = (turn, people) => (turn.kind === "summary" ? "인사이트 정리" : turn.who === "user" ? "나" : turn.who === "mod" ? "AI 사회자" : (people.get(turn.who) || {}).name || "참가자");
 const KIND = { memo: "첫 반응 메모 (다른 참가자는 못 봄)" };
 
+function cardBubble(c) {
+  const box = h("div", { class: "msg me card" }, h("div", { class: "msg-who" }, h("span", { text: "보여 준 카드" }), h("span", { class: "hint", text: String(c.title) })),
+    h("div", { class: "msg-ja", text: String(c.body) }), c.image && h("img", { src: imgSrc(c.image), alt: `카드 이미지: ${c.title}`, loading: "lazy" }));
+  return { box, ja: box, ko: box };
+}
+
 function bubble(turn, people) {
+  if (turn.kind === "card") return cardBubble(turn.card);
   const ja = h("div", { class: "msg-ja", lang: turn.who === "user" ? null : "ja", text: isPass(turn.ja || "") ? "（パス）" : turn.ja });
   const ko = h("div", { class: "msg-ko", text: turn.ko });
   const box = h("div", { class: `msg ${turn.who === "user" ? "me" : turn.who === "mod" ? "mod" : "them"} ${turn.kind || ""}` },
@@ -190,7 +225,7 @@ async function run(prefix, work) {
   talk.ctl = new AbortController();
   setBusy(prefix, true, "");
   let note = "";
-  try { await work(); } catch (e) { note = errorText(e); }
+  try { await work(); } catch (e) { note = errorText(e); if (e && e.code === "images_unavailable") imgLimits = null; }
   talk.ctl = null;
   setBusy(prefix, false, note);
   prefix === "iv" ? renderInterview() : renderFgd();
@@ -216,7 +251,9 @@ function renderInterview() {
   $("iv-head").replaceChildren(h("span", { class: "name-block" }, nameNodes(p, "detail-name")), h("span", { class: "detail-meta", text: personLine(p) }),
     h("div", { class: "tags" }, p.flags.map((f) => h("span", { class: "pill", text: L.FLAG[f] }))));
   if (!talk.ctl) renderLog($("iv-log"), s);
-  const asked = s.turns.filter((t) => t.who === "user").length;
+  const asked = s.turns.filter((t) => t.kind === "q").length;
+  $("iv-aware").replaceChildren(h("span", { class: "hint", text: "인지 단계" }), awareField(p));
+  cardPicker("iv", s, false);
   $("iv-send").disabled = !!talk.ctl || asked >= MAX_EXCHANGES;
   $("iv-insight").disabled = !!talk.ctl || !asked;
   docxButton("iv", s);
@@ -238,17 +275,17 @@ function sendInterview() {
   if (!s || !text) return;
   run("iv", async () => {
     const p = poolMap().get(s.people[0]);
-    const sheet = await profile(p);
-    // 호출은 기억이 없으므로 지침·프로필을 매번 첫 질문 앞에 붙여 보낸다 (user/assistant 가 번갈아 오도록 한 덩어리로)
-    const turns = [...s.turns.filter((t) => t.kind !== "summary").map((t) => (t.who === "user"
-      ? { role: "user", content: t.ja } : { role: "assistant", content: `${t.ja}\n===KO===\n${t.ko}` })), { role: "user", content: text }];
-    turns[0] = { role: "user", content: `${RULES}\n\n${sheet}\n\n【ここからインタビューです。インタビュアーの質問】\n${turns[0].content}` };
+    const { sheet, images, ref } = await material(s, p);
+    // 호출은 기억이 없으므로 지침·프로필·지금까지의 대화·보여 준 카드를 매번 다시 보낸다
+    const turns = [...s.turns.filter((t) => t.kind !== "summary").map((t) => (t.kind === "card" ? { role: "user", content: `【インタビュアーが資料を見せました】\n${cardText(t.card, ref)}` }
+      : t.who === "user" ? { role: "user", content: t.ja } : { role: "assistant", content: `${t.ja}\n===KO===\n${t.ko}` })), { role: "user", content: text }];
+    turns[0] = { role: "user", content: `${RULES}\n\n${sheet}\n\n【ここからインタビューです】\n${turns[0].content}` };
     const mine = { who: "user", kind: "q", ja: text, ko: "" };
     addLive($("iv-log"), mine);
     const live = addLive($("iv-log"), { who: p.uuid, kind: "say", ja: "", ko: "" });
     $("iv-input").value = "";
     try {
-      const reply = await callClaude(turns, live);
+      const reply = await callClaude(turns, live, false, images);
       s.turns.push(mine, { who: p.uuid, kind: "say", ...reply });
       saveSession(s);
     } catch (e) {
@@ -263,7 +300,7 @@ function summarizeInterview() {
   if (!s) return;
   run("iv", async () => {
     const p = poolMap().get(s.people[0]);
-    const log = s.turns.filter((t) => t.kind !== "summary").map((t) => `${t.who === "user" ? "질문" : "답"}: ${t.ja}`).join("\n");
+    const log = s.turns.filter((t) => t.kind !== "summary").map((t) => (t.kind === "card" ? `[보여 준 카드] ${cardText(t.card)}` : `${t.who === "user" ? "질문" : "답"}: ${t.ja}`)).join("\n");
     const live = addLive($("iv-log"), { who: "mod", kind: "summary", ja: "", ko: "" });
     const out = await callClaude(`아래는 일본의 아이돌 팬 한 명과 나눈 1:1 인터뷰 기록입니다. 한국어로 정리해 주세요.
 - 기록에 있는 내용만 씁니다. 구매율 같은 수치 예측은 하지 않습니다. 근거가 된 답을 짧게 인용합니다.
@@ -280,11 +317,12 @@ ${log}`, live, true);
 }
 
 // ── FGD ─────────────────────────────────────────────────────────────────────
-function transcript(s, people) {
+function transcript(s, people, ref) {
   let out = "", round = 0;
   for (const t of s.turns) {
     if (t.kind === "memo" || t.kind === "summary") continue;
     if (t.round !== round) { round = t.round; out += `\n【第${round}ラウンド】\n`; }
+    if (t.kind === "card") { out += `（司会が全員に資料を見せた）${cardText(t.card, ref)}\n`; continue; }
     out += `${t.who === "user" || t.who === "mod" ? "司会" : (people.get(t.who) || {}).name}: ${t.ja}\n`;
   }
   return out.trim() || "（まだ発言はありません）";
@@ -306,7 +344,8 @@ function renderFgd() {
   const people = poolMap(), here = s.people.map((u) => people.get(u)).filter(Boolean);
   $("fg-head").replaceChildren(h("span", { class: "detail-name", text: String(s.topic || "") }),
     h("span", { class: "detail-meta", text: `라운드 ${s.round}/${MAX_ROUNDS} · ${s.aiMod ? "AI 사회자 진행" : "직접 진행"} · 이번에 연 뒤 Claude 호출 ${talk.calls}건` }),
-    h("div", { class: "tags" }, here.map((p) => h("span", { class: "pill", title: personLine(p) }, h("span", { lang: "ja", text: p.name }), p.yomi ? ` ${p.yomi}` : ""))));
+    h("div", { class: "tags" }, here.map((p) => h("span", { class: "pill", title: personLine(p) }, h("span", { lang: "ja", text: p.name }), p.yomi ? ` ${p.yomi}` : "", ` · 인지 ${levelOf(p)}`))),
+    h("span", { class: "hint", text: "인지 단계는 '페르소나' 탭에서 사람마다 정합니다." }));
   if (!talk.ctl) renderLog($("fg-log"), s);
   const rest = pending(s, here), memos = noMemo(s, here).length;
   const done = s.round >= MAX_ROUNDS && !rest.length, said = s.turns.some((t) => t.kind === "say");
@@ -314,6 +353,7 @@ function renderFgd() {
     : done ? `라운드 상한(${MAX_ROUNDS}) 도달` : `라운드 ${s.round + 1} 진행 (호출 최대 ${here.length + (s.aiMod ? 1 : 0) + memos}건)`;
   $("fg-next").disabled = !!talk.ctl || done || here.length < 2;
   $("fg-summary").disabled = !!talk.ctl || !said;
+  cardPicker("fg", s, rest.length > 0 || done);
   docxButton("fg", s);
   $("fg-input").placeholder = s.aiMod ? "직접 질문을 끼워 넣으려면 여기에 쓰세요. 비워 두면 AI 사회자가 진행 가이드대로 묻습니다." : "이번 라운드에 던질 질문을 쓰세요.";
 }
@@ -344,7 +384,8 @@ const pending = (s, here) => (s.round ? here.filter((p) => !s.turns.some((t) => 
 async function collectMemos(s, here) {
   for (const p of noMemo(s, here)) {
     const live = addLive($("fg-log"), { who: p.uuid, kind: "memo", ja: "", ko: "" });
-    const memo = await callClaude(`${RULES}\n\n${await profile(p)}\n\n【場面】あなたはグループインタビューに参加します。テーマ: ${s.topic}\n他の参加者の意見を聞く前に、このテーマについてのあなたの最初の正直な反応をメモしてください（2〜4文）。このメモは他の参加者には見えません。`, live);
+    const { sheet, images } = await material({ turns: [] }, p); // 메모는 카드를 보기 전의 반응이다
+    const memo = await callClaude(`${RULES}\n\n${sheet}\n\n【場面】あなたはグループインタビューに参加します。テーマ: ${s.topic}\n他の参加者の意見を聞く前に、このテーマについてのあなたの最初の正直な反応をメモしてください（2〜4文）。このメモは他の参加者には見えません。`, live, false, images);
     s.turns.push({ who: p.uuid, kind: "memo", round: 0, ...memo });
     saveSession(s);
   }
@@ -367,7 +408,8 @@ function nextRound() {
     for (const p of order) {
       const memo = s.turns.find((t) => t.kind === "memo" && t.who === p.uuid);
       const live = addLive(log, { who: p.uuid, kind: "say", ja: "", ko: "" });
-      const reply = await callClaude(`${RULES}\n\n${FGD_RULES}\n\n${await profile(p)}\n\n【場面】グループインタビュー。テーマ: ${s.topic}\n参加者: ${here.map((x) => x.name).join("、")}\n【あなたの最初のメモ（他の人は見ていない）】\n${memo ? memo.ja : "（なし）"}\n\n【これまでの記録】\n${transcript(s, people)}\n\nあなた（${p.name}）の番です。直前の司会の問いかけに答えてください。`, live);
+      const { sheet, images, ref } = await material(s, p);
+      const reply = await callClaude(`${RULES}\n\n${FGD_RULES}\n\n${sheet}\n\n【場面】グループインタビュー。テーマ: ${s.topic}\n参加者: ${here.map((x) => x.name).join("、")}\n【あなたの最初のメモ（他の人は見ていない）】\n${memo ? memo.ja : "（なし）"}\n\n【これまでの記録】\n${transcript(s, people, ref)}\n\nあなた（${p.name}）の番です。直前の司会の問いかけに答えてください。`, live, false, images);
       s.turns.push({ who: p.uuid, kind: "say", round, ...reply });
       saveSession(s);
     }
@@ -377,7 +419,7 @@ function nextRound() {
 /** 라운드의 질문: 내가 쓴 것이 있으면 그것, 없으면 AI 사회자 */
 async function askRound(s, here, people, asked, log) {
     const round = s.round + 1;
-    log.append(h("div", { class: "round", text: `라운드 ${round}` }));
+    if (!s.turns.some((t) => t.round === round)) log.append(h("div", { class: "round", text: `라운드 ${round}` })); // 카드를 먼저 올렸으면 제목이 이미 있다
     let q;
     if (asked) {
       q = { who: "user", kind: "q", ja: asked, ko: "" };
@@ -416,6 +458,28 @@ ${transcript(s, people)}`, live, true);
   });
 }
 
+// ── 카드 보여 주기 ────────────────────────────────────────────────────────────
+// 보여 주는 것 자체는 Claude 를 부르지 않는다. 기록에 카드가 남고, 그 뒤의 모든 호출에 같이 실려 간다.
+function cardPicker(prefix, s, blocked) {
+  const select = $(prefix + "-card"), keep = select.value;
+  const shown = new Set(s.turns.filter((t) => t.kind === "card").map((t) => t.card.id));
+  select.replaceChildren(...(cards.length ? cards.map((c) => h("option", { value: c.id, text: `${shown.has(c.id) ? "✓ " : ""}${c.title}${c.image ? " (이미지)" : ""}` }))
+    : [h("option", { value: "", text: "카드가 없습니다 ('자극물 카드' 탭에서 만드세요)" })]));
+  if (cards.some((c) => c.id === keep)) select.value = keep;
+  $(prefix + "-show").disabled = !!talk.ctl || !cards.length || blocked;
+}
+
+function showCard(prefix) {
+  const s = talk[prefix].session, c = cards.find((x) => x.id === $(prefix + "-card").value);
+  if (!s || !c || talk.ctl) return;
+  // 카드 내용을 기록에 그대로 옮겨 둔다: 나중에 카드를 고치거나 지워도 그때 보여 준 내용이 남는다.
+  s.turns.push({ who: "user", kind: "card", ja: "", ko: "", ...(prefix === "fg" ? { round: s.round + 1 } : {}),
+    card: { id: c.id, title: String(c.title), body: String(c.body), image: c.image || null } });
+  saveSession(s);
+  $(prefix + "-note").textContent = prefix === "fg" ? "카드를 올려 두었습니다. 다음 라운드에서 참가자들이 이 카드를 보고 말합니다." : "카드를 올려 두었습니다. 이어서 질문을 보내면 이 카드를 본 상태로 답합니다.";
+  prefix === "iv" ? renderInterview() : renderFgd();
+}
+
 // ── Word 문서로 내려받기 ──────────────────────────────────────────────────────
 // 순서: 제목 → 유의 사항 → 참가자 프로필 → 인사이트 → 대화 기록. 문서 모양은 docx.js 가 정한다.
 const dots = (v) => { const n = LEVELS.indexOf(v) + 1; return "●".repeat(n) + "○".repeat(5 - n); };
@@ -430,6 +494,7 @@ function profileBlocks(p) {
     { table: [
       ["직업", [{ text: jobKo(p, true) }]],
       ["덕질", [{ text: [segName(p.seg), ...p.flags.map((f) => L.FLAG[f])].join(" · ") }]],
+      ["인지 단계", [{ text: `${levelOf(p)} · ${AWARE[levelOf(p)]}${knownCards(p).length ? ` (대화 전부터 아는 카드: ${knownCards(p).map((c) => c.title).join(", ")})` : ""}` }]],
       ["가치관·생활", [{ text: [p.frugal && "지출 보수형", ...p.aspects.map((a) => L.ASPECT[a] || a)].filter(Boolean).join(" · ") || "태그 없음" }]],
       ["성격", [{ text: [["외향성", p.e], ["친화성", p.a], ["개방성", p.o], ["성실성", p.c], ["예민함", p.n]].map(([k, v]) => `${k}  ${dots(v)}  ${L.LEVEL[v]}`).join("\n") }]],
       ["덕질 관련 서술", p.fandom.length ? ja("fandom", p.fandom.join("\n")) : [{ text: "가치관 태그에 '최애 활동'만 있고 구체적인 서술은 없음" }]],
@@ -466,7 +531,8 @@ function sessionBlocks(s) {
   for (const t of s.turns) {
     if (t.kind === "memo" || t.kind === "summary") continue;
     if (t.round && t.round !== round) { round = t.round; out.push({ s: "H2", text: `라운드 ${round}` }); }
-    if (t.kind !== "q") out.push(...said(t));
+    if (t.kind === "card") out.push({ s: "Ask", keep: true, runs: [{ text: "보여 준 카드   ", b: true, color: makeDocx.ACCENT }, { text: t.card.title, b: true }] }, { text: t.card.body }, t.card.image && { s: "Label", text: "(이미지가 함께 제시됨)" });
+    else if (t.kind !== "q") out.push(...said(t));
     else out.push({ s: "Ask", keep: true, runs: [{ text: t.who === "mod" ? "AI 사회자   " : "질문   ", b: true, color: makeDocx.ACCENT }, { text: t.ja, ja: t.who === "mod" }] }, t.ko && { s: "Ko", text: t.ko });
   }
   return out.filter(Boolean);
@@ -507,6 +573,8 @@ function startTalk() {
   $("fg-next").addEventListener("click", nextRound);
   $("fg-summary").addEventListener("click", summarizeFgd);
   $("iv-insight").addEventListener("click", summarizeInterview);
+  $("iv-show").addEventListener("click", () => showCard("iv"));
+  $("fg-show").addEventListener("click", () => showCard("fg"));
   $("iv-docx").addEventListener("click", () => exportDocx("iv"));
   $("fg-docx").addEventListener("click", () => exportDocx("fg"));
   for (const id of ["iv-stop", "fg-stop"]) $(id).addEventListener("click", () => talk.ctl && talk.ctl.abort());
