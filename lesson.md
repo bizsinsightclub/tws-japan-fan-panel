@@ -59,7 +59,7 @@
   - FGD 는 중간에 끊겨도 같은 버튼으로 이어간다(빠진 첫 반응 메모 → 그 라운드에서 아직 말 안 한 사람만).
   - 기록은 `sessions` 컬렉션에 세션당 문서 하나. 예전에 저장한 그룹은 덕질 묶음 이름이 바뀌어 "불러오기" 하면 명단이 달라질 수 있다(1:1·FGD 탭에서는 저장된 사람 그대로 쓰되 풀에서 빠진 사람은 제외).
   - 로컬에서는 가짜 응답으로 흐름만 확인했다. **실제 Claude 답변 품질, `===KO===` 구분 형식 준수, 기록 저장·다시 열기는 claude.ai 에서 미확인.**
-- 2026-12-21 GitHub: 비공개 저장소에 올림. 원본 Parquet(2.6GB)·`.venv`·`data/raw/`·`data/qual/` 은 `.gitignore` 로 제외(정성조사 자료는 claude.ai 반출만 승인받았고 GitHub 은 승인 전).
+- 2026-12-21 GitHub: 비공개 저장소 https://github.com/bizsinsightclub/tws-japan-fan-panel 에 올림(`main`). 원본 Parquet(2.6GB)·`.venv`·`data/raw/`·`data/qual/` 은 `.gitignore` 로 제외(정성조사 자료는 claude.ai 반출만 승인받았고 GitHub 은 승인 전).
 
 ## 3. 다음 세션 주의사항
 
