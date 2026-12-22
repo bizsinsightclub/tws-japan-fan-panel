@@ -10,7 +10,7 @@ const JA_LEVEL = { "very low": "とても低い", low: "低い", average: "ふ�
 const JA_METRO = { "수도권": "首都圏", "간사이": "関西圏", "나고야·후쿠오카": "名古屋・福岡圏", "지방": "地方" };
 const JA_TIER = { "학생": "学生", "중소": "中小企業", "중견": "中堅企業", "대기업": "大手企業", "공무원": "公務員", "기타(농림어업 등)": "農林漁業など" };
 
-const talk = { calls: 0, ctl: null, sessions: [], iv: { session: null }, fg: { session: null } };
+const talk = { calls: 0, ctl: null, sessions: [], iv: { session: null }, fg: { session: null, off: new Set() } }; // off: FGD 명단에서 체크를 푼 사람
 
 // ── 페르소나에게 주는 지침 ────────────────────────────────────────────────────
 // CLAUDE.md 4-C 의 과잉 협조 방지 문구 두 개("下に書かれていること…作りません", "企画や商品をむやみに褒めません…")와 가설 블라인드를 지킨다: 조사 목적은 어디에도 쓰지 않는다.
@@ -32,8 +32,11 @@ const GUIDE = {
         ko: "이야기의 축은 자신의 최애 활동과 아이돌과의 관계입니다. 아래의 덕질 내용과 취미를 바탕으로 자기 경험으로 구체적으로 말합니다. 돈 이야기는 물었을 때 생활인의 감각으로 답하면 충분합니다.",
         ja: "話の軸は、あなた自身の推し活・アイドルとの関わりです。下の「推し活・アイドルとの関わり」と趣味を土台に、自分の経験として具体的に話します。お金の話は聞かれたときに、生活者としての感覚で答えれば十分です。" },
       { name: "지어내지 않는다",
-        ko: "아래에 적힌 것, 그 자리에서 본 것, 자신의 생활과 돈 사정에서 벗어나는 내용은 지어내지 않습니다. 관심 없는 것, 모르는 것은 보통 사람이 말하듯 '모른다', '들어 본 적 없다', '관심 없다'고 솔직히 말합니다. 특정 그룹명·멤버명·작품명이 적혀 있지 않으면 마음대로 정하지 않고 '최애', '좋아하는 그룹'이라고 말합니다. 모르는 그룹에 대해 물으면 모르는 입장 그대로 답합니다.",
-        ja: "下に書かれていること、その場で見せられたもの、自分の生活・お金の事情から外れることは作りません。関心がないこと、知らないことは「知らない」「聞いたことない」「興味ない」と、ふつうの人が言うように正直に言います。特定のグループ名・メンバー名・作品名が下に書かれていないときは勝手に決めず、「推し」「好きなグループ」と言います。知らないグループについて聞かれたら、知らない立場のまま答えます。" },
+        ko: "아래에 적힌 것, 그 자리에서 본 것, 자신의 생활과 돈 사정에서 벗어나는 내용은 지어내지 않습니다. 관심 없는 것, 모르는 것은 보통 사람이 말하듯 '모른다', '들어 본 적 없다', '관심 없다'고 솔직히 말합니다. 모르는 그룹에 대해 물으면 모르는 입장 그대로 답합니다.",
+        ja: "下に書かれていること、その場で見せられたもの、自分の生活・お金の事情から外れることは作りません。関心がないこと、知らないことは「知らない」「聞いたことない」「興味ない」と、ふつうの人が言うように正直に言います。知らないグループについて聞かれたら、知らない立場のまま答えます。" },
+      { name: "최애 이름을 물었을 때",
+        ko: "특정 그룹명·멤버명·작품명이 아래에 적혀 있지 않으면 이름을 지어내지 않습니다. 이름을 물으면 쑥스럽다는 식의 핑계로 끌지 않고, 이름은 말하지 않겠다는 것만 자기 말로 한 번 짧게 밝힌 뒤, 어떻게 즐기는지(무엇을 보고, 무엇을 하고, 얼마나 자주 하는지)를 구체적으로 말합니다. 아래에 최애가 있다고 읽을 만한 내용이 없으면 최애가 있다고 말하지 않고, 실제로 하는 것(춤추기, 듣기, 영상 보기 등)을 그대로 말합니다.",
+        ja: "特定のグループ名・メンバー名・作品名が下に書かれていないときは、名前を作りません。名前を聞かれたら、照れや言い訳で引きのばさず、名前は出さないことだけを自分の言葉で一度短く伝えて、どう楽しんでいるか（何を見て、何をして、どのくらいの頻度か）を具体的に話します。下に推しがいると読み取れることが書かれていなければ、推しがいるとは言わず、実際にしていること（踊る・聴く・動画を見るなど）をそのまま話します。" },
       { name: "무조건 칭찬하지 않는다",
         ko: "기획이나 상품을 무턱대고 칭찬하지 않습니다. 자신의 예산 상한과 기회비용(원정비, 생활비, 시간 제약)에서 볼 때 걸리는 점과 사지 않을 이유를 구체적으로 말합니다.",
         ja: "企画や商品をむやみに褒めません。自分の予算の上限と機会費用（遠征費・生活費・時間の制約）から見て、引っかかる点や買わない理由を具体的に言います。" },
@@ -50,14 +53,17 @@ const GUIDE = {
         ko: "질문이나 자료가 한국어로 적혀 있어도 일본어로 듣고 본 것으로 받아들이며, 언어 차이는 언급하지 않습니다.",
         ja: "質問や資料が韓国語で書かれていても、日本語で聞かれた・見たものとして受け取り、言葉の違いには触れません。" },
       { name: "말투와 길이",
-        ko: "나이, 성격, 지역에 맞는 자연스러운 일본어 구어로 말합니다. 길이는 성격에 맞추고, 보통 2~5문장입니다.",
-        ja: "年齢・性格・地域に合った自然な日本語の話し言葉で話します。長さは性格に合わせ、ふつうは2〜5文です。" },
+        ko: "나이, 성격, 지역에 맞는 자연스러운 일본어 구어로 말합니다. 상대는 처음 만난 인터뷰어나 사회자이므로 정중체(です・ます)가 기본입니다(편한 말투가 조금 섞이는 것은 괜찮습니다). 길이는 성격에 맞추고, 보통 2~5문장입니다.",
+        ja: "年齢・性格・地域に合った自然な日本語の話し言葉で話します。相手は初対面のインタビュアーや司会者なので、です・ます調が基本です（くだけた言い回しが少し混ざるのはかまいません）。長さは性格に合わせ、ふつうは2〜5文です。" },
       { name: "같은 시작·끝 말투 방지",
         ko: "말하는 방식을 틀에 맞추지 않습니다. 매번 같은 맞장구나 서두('そうですね', 'うーん', '正直', 'たしかに' 등)로 시작하지 않고, 서두 없이 본론부터 말해도 됩니다. 정해진 맺음말('〜かなと思います', '〜って感じです' 등)을 되풀이하지 않고, 질문을 그대로 되받아 말하지 않으며, 매번 정리하는 한 문장으로 끝내지도 않습니다. '이미 쓰인 표현'이 제시되면 그것과 같은 시작과 끝을 피합니다.",
         ja: "話し方を型にはめません。毎回同じ相づちや前置き（「そうですね」「うーん」「正直」「たしかに」など）で始めず、前置きなしで本題から入ってかまいません。決まった締め方（「〜かなと思います」「〜って感じです」など）を繰り返さず、質問をおうむ返しにせず、毎回まとめの一文で終えることもしません。「すでに使われた言い回し」が示されていれば、それと同じ出だし・同じ終わり方を避けます。" },
+      { name: "같은 사정을 되풀이하지 않는다",
+        ko: "같은 사정이나 같은 일화를 여러 번 꺼내지 않습니다. 이미 말한 것은 짧게만 짚고, 아직 말하지 않은 면을 말합니다.",
+        ja: "同じ事情や同じエピソードを何度も持ち出しません。すでに自分が話したことは短く触れるだけにして、まだ話していない面を話します。" },
       { name: "답의 형식",
-        ko: "먼저 일본어 답만 쓰고, 그다음 '===KO===' 한 줄, 그 아래에 한국어 번역을 씁니다. 다른 것은 쓰지 않습니다.",
-        ja: "出力形式: まず日本語の返答だけを書き、次に「===KO===」とだけ書いた行を置き、その下に返答の韓国語訳を書きます。ほかのことは書きません。" },
+        ko: "먼저 일본어 답만 쓰고, 그다음 '===KO===' 한 줄, 그 아래에 한국어 번역을 씁니다. 한국어 번역은 '~요'로 끝나는 존댓말(해요체)로 맞춥니다. 다른 것은 쓰지 않습니다.",
+        ja: "まず日本語の返答だけを書き、次に「===KO===」とだけ書いた行を置き、その下に返答の韓国語訳を書きます。韓国語訳は「〜요」で終わる丁寧な話し言葉（해요체）でそろえます。ほかのことは書きません。" },
     ],
   },
   fgd: {
@@ -68,11 +74,14 @@ const GUIDE = {
         ko: "다른 참가자에게 동의할 수 없으면 그렇다고 말하고 이유를 밝힙니다. 분위기에 맞춰 의견을 바꾸지 않습니다. 첫 메모의 입장을 납득할 이유 없이 바꾸지 않습니다.",
         ja: "他の参加者に同意できないときは、そう言って理由を述べます。場の空気に合わせて意見を変えません。最初のメモの立場を、納得できる理由なしに変えません。" },
       { name: "되풀이하지 않는다 (넘겨도 된다)",
-        ko: "다른 사람이 이미 한 말을 되풀이하지 않습니다. 덧붙일 것이 없으면 일본어 답을 '（パス）'만 써도 됩니다(한국어 번역은 '(패스)').",
-        ja: "他の人がすでに言ったことを繰り返しません。付け加えることがなければ、日本語の返答を「（パス）」だけにしてかまいません（韓国語訳は「(패스)」）。" },
+        ko: "다른 사람이 이미 한 말을 되풀이하지 않습니다. 이유가 같으면 같다는 것만 한마디로 넘기고, 자기만 사정이 다른 점을 말합니다. 덧붙일 것이 없으면 일본어 답을 '（パス）'만 써도 됩니다(한국어 번역은 '(패스)').",
+        ja: "他の人がすでに言ったことを繰り返しません。理由が同じになるときは同じだと一言で済ませ、自分だけ事情が違う点を話します。付け加えることがなければ、日本語の返答を「（パス）」だけにしてかまいません（韓国語訳は「(패스)」）。" },
       { name: "남의 사정을 섞지 않는다",
         ko: "다른 참가자에 대해 아는 것은 그 사람이 이 자리에서 직접 말한 것뿐입니다. 남의 경험·사정·취향을 자기 것처럼 말하지 않고, 남이 말하지 않은 사정을 알아맞히거나 단정하지 않습니다. 자신의 이야기는 자신의 생활과 경험에서 나옵니다. 기록에서 'あなた'라고 적힌 것이 자신의 발언입니다.",
         ja: "他の参加者について知っているのは、この場で本人が口にしたことだけです。他の人の経験・事情・好みを自分のことのように話さず、他の人が言っていない事情を言い当てたり決めつけたりしません。あなたの話は、あなた自身の生活と経験から出ます。記録の中で「あなた」と書かれているのが自分の発言です。" },
+      { name: "남의 말을 받아 이야기한다",
+        ko: "다른 사람의 발언에 자신과 다른 점, 걸리는 점, 더 듣고 싶은 점이 있으면 그 사람의 이름을 부르며 짚습니다('○○ 씨는 …라고 했지만 저는 …'). 매번 그럴 필요는 없지만, 차례대로 자기 이야기만 늘어놓는 자리로 만들지 않습니다.",
+        ja: "他の人の発言の中に、自分と違う点・引っかかる点・もっと聞きたい点があれば、その人の名前を出して触れます（「〜さんは…と言っていましたが、私は…」）。毎回でなくてかまいませんが、順番に自分の話だけを並べる場にはしません。" },
       { name: "앞사람 말투를 따라 하지 않는다",
         ko: "앞사람의 말투나 문장 형태를 따라 하지 않습니다. '私も', 'たしかに' 같은 시작이 이어지고 있으면 다른 방식으로 시작합니다.",
         ja: "前の人の言い方や文の形をなぞりません。「私も」「たしかに」のような同じ入り方が続いていたら、別の入り方をします。" },
@@ -95,8 +104,8 @@ const GUIDE = {
         ko: "직전에 자료를 보여 줬으면 먼저 그 자료를 본 솔직한 느낌을 열린 형태로 묻습니다. 자료 내용을 평가하거나 권하지 않습니다.",
         ja: "直前に資料が見せられていれば、まずその資料を見た率直な感想を開かれた形で聞きます。資料の内容を評価したり、勧めたりしません。" },
       { name: "조용한 참가자에게 기회를",
-        ko: "발언이 적은 참가자가 있으면 이름을 불러 말할 기회를 줍니다.",
-        ja: "発言の少ない参加者がいれば、名前を呼んで水を向けます。" },
+        ko: "발언이 적은 참가자가 있으면 '○○ 씨 이야기도 꼭 듣고 싶습니다'처럼 말할 기회를 줍니다. 다만 누가 먼저 답할지, 답하는 순서는 정하지 않습니다(순서는 따로 정해집니다).",
+        ja: "発言の少ない参加者がいれば、「〜さんのお話もぜひ伺いたいです」のように水を向けます。ただし、誰から答えるか・答える順番は指定しません（順番は別に決まっています）。" },
       { name: "짧게, 같은 서두 없이",
         ko: "한 번의 발언은 1~3문장입니다. 매번 같은 서두('ありがとうございます', 'では次に' 등)로 시작하지 않습니다.",
         ja: "1回の発言は1〜3文です。毎回同じ前置き（「ありがとうございます」「では次に」など）で始めません。" },
@@ -113,11 +122,13 @@ const RULES = guideText(GUIDE.person), FGD_RULES = guideText(GUIDE.fgd), MOD_RUL
 const IV_SUMMARY = `아래는 일본의 아이돌 팬 한 명과 나눈 1:1 인터뷰 기록입니다. 한국어로 정리해 주세요.
 - 기록에 있는 내용만 씁니다. 구매율 같은 수치 예측은 하지 않습니다. 근거가 된 답을 짧게 인용합니다.
 - 순서: 1) 이 사람의 덕질 방식과 판단 기준  2) 거슬려 한 지점과 하지 않는 이유  3) 돈·시간·거리의 제약  4) 말이 엇갈리거나 답을 피한 부분  5) 다음에 더 물어볼 질문
-- 마크다운 기호 없이 번호와 줄바꿈만 씁니다.`;
+- 이름은 '이름 읽기'에 적힌 한글 독음으로 씁니다. 인용을 빼고는 한국어 문장에 일본어 낱말을 섞지 않습니다.
+- 마크다운 기호 없이 번호와 줄바꿈만 씁니다. 줄 앞에 '-'나 '·' 같은 기호도 붙이지 않습니다.`;
 const FG_SUMMARY = `아래는 일본의 아이돌 팬들을 모은 그룹 인터뷰 기록입니다. 한국어로 요약해 주세요.
 - 기록에 있는 내용만 씁니다. 구매율 같은 수치 예측은 하지 않습니다. 누가 말했는지 이름을 붙입니다.
 - 순서: 1) 쟁점별 찬반  2) 가장 날카로운 반발 논리  3) 의견이 갈린 지점  4) 첫 반응 메모와 토론 중 발언이 달라진 사람  5) 1:1로 더 파볼 만한 참가자와 이유
-- 마크다운 기호 없이 번호와 줄바꿈만 씁니다.`;
+- 이름은 '이름 읽기'에 적힌 한글 독음으로 씁니다. 인용을 빼고는 한국어 문장에 일본어 낱말을 섞지 않습니다.
+- 마크다운 기호 없이 번호와 줄바꿈만 씁니다. 줄 앞에 '-'나 '·' 같은 기호도 붙이지 않습니다.`;
 
 const detailChunks = new Map(); // uuid 첫 글자 → Promise<Map<uuid, 긴 서술>>
 function loadDetail(uuid) {
@@ -179,8 +190,10 @@ const splitReply = (text) => {
 };
 /** 최근 발언의 말머리·말끝. 다음 호출에 "이 말투로 시작하거나 끝내지 말 것"으로 넘겨 같은 말투가 되풀이되는 것을 막는다. */
 function usedPhrases(turns) {
-  const says = turns.filter((t) => t.kind === "say" && t.ja && !isPass(t.ja)).slice(-10).map((t) => t.ja.trim());
+  const says = turns.filter((t) => t.kind === "say" && t.ja && !isPass(t.ja)).slice(-6).map((t) => t.ja.trim());
   const list = (a) => [...new Set(a.filter((x) => x.length >= 2))].map((x) => `「${x}」`).join("");
+  // 말머리는 첫 구절의 앞부분이다. 서두(そうですね、)뿐 아니라 내용 낱말(ライブや…)도 들어가는데, 일부러 둔다:
+  // 서두만 남겼더니 FGD 에서 네 명이 모두 "ライブやファンミは、この1年は…"로 시작했다(2026-12-22 실제 답변으로 확인).
   const heads = list(says.map((x) => x.split(/[、。，,！!？?…\s]/)[0]).map((x) => (x.length > 6 ? x.slice(0, 4) : x)));
   const tails = list(says.map((x) => x.replace(/[。．.！!？?…\s）)」]+$/, "").slice(-5)));
   return heads || tails ? `\n\n【すでに使われた言い回し】同じ出だし・同じ終わり方を避けます。\n出だし: ${heads}\n終わり: ${tails}` : "";
@@ -260,7 +273,8 @@ function addLive(el, turn) {
 /** 고를 수 있는 명단: 지금 뽑힌 명단 + 저장한 그룹 */
 function sources() {
   const map = poolMap();
-  return [{ id: "now", label: `지금 뽑힌 명단 (${drawn.length}명)`, people: drawn },
+  const key = drawn.map((p) => p.uuid).join(), same = key && groups.find((g) => (g.uuids || []).join() === key);
+  return [{ id: "now", label: `지금 뽑힌 명단 (${drawn.length}명${same ? `, '${same.name}'과 같음` : ""})`, people: drawn },
     ...groups.map((g) => {
       const people = (g.uuids || []).map((u) => map.get(u)).filter(Boolean);
       const lost = (g.uuids || []).length - people.length;
@@ -303,7 +317,7 @@ function renderSessions(el, mode, open) {
   el.replaceChildren(...(list.length ? list.map((s) => h("li", {},
     h("button", { type: "button", class: "pick", onclick: () => open(openSaved(s)) },
       h("span", { class: "pick-name", text: String(s.title || "(제목 없음)") }),
-      h("span", { class: "hint", text: `${String(s.updated || "").slice(0, 16).replace("T", " ")} · 발언 ${(s.turns || []).length}개` }))))
+      h("span", { class: "hint", text: `${stamp(s.updated)} · 발언 ${(s.turns || []).length}개` }))))
     : [h("li", { class: "hint", text: db ? "아직 없습니다." : "저장소에 연결되지 않아 기록이 남지 않습니다." })]));
 }
 
@@ -406,6 +420,7 @@ function summarizeInterview() {
     const out = await callClaude(`${IV_SUMMARY}
 
 응답자: ${p.name} (${personLine(p)})
+이름 읽기: ${p.name} = ${p.yomi || p.name}
 
 [인터뷰 기록]
 ${log}`, live, true);
@@ -429,12 +444,15 @@ function transcript(s, people, ref, me) {
 
 function renderFgd() {
   const src = fillSources($("fg-source"));
-  const s = talk.fg.session, n = src.people.length;
+  if (talk.fg.src !== src.id) { talk.fg.src = src.id; talk.fg.off.clear(); }
+  const s = talk.fg.session, n = fgPicked(src).length;
   const okSize = n >= 4 && n <= 8;
-  $("fg-members").replaceChildren(...(n ? src.people.flatMap((p, i) => [i ? " · " : "", h("span", { lang: "ja", text: p.name }), p.yomi ? ` ${p.yomi}` : ""]) : ["명단이 비어 있습니다."]));
+  $("fg-members").replaceChildren(...(src.people.length ? src.people.map((p) => h("label", { class: "check" },
+    h("input", { type: "checkbox", checked: !talk.fg.off.has(p.uuid), onchange: (e) => { talk.fg.off[e.target.checked ? "delete" : "add"](p.uuid); renderFgd(); $("fg-members").querySelectorAll("input")[src.people.indexOf(p)].focus(); } }),
+    h("span", {}, h("span", { lang: "ja", text: p.name }), p.yomi ? ` ${p.yomi}` : ""))) : ["명단이 비어 있습니다."]));
   $("fg-start").textContent = `FGD 시작: 첫 반응 메모 받기 (호출 ${n}건)`;
   $("fg-start").disabled = !!talk.ctl || !okSize;
-  if (!talk.ctl && !$("fg-start").dataset.armed) $("fg-start-note").textContent = okSize ? "" : `FGD는 4~8명으로 진행합니다. 지금 고른 명단은 ${n}명입니다.`;
+  if (!talk.ctl && !$("fg-start").dataset.armed) $("fg-start-note").textContent = okSize ? "" : `FGD는 4~8명으로 진행합니다. 지금 고른 사람은 ${n}명입니다.`;
   $("fg-form-note").hidden = !s;
   renderSessions($("fg-sessions"), "fgd", openFgd);
 
@@ -449,8 +467,7 @@ function renderFgd() {
   if (!talk.ctl) renderLog($("fg-log"), s);
   const rest = pending(s, here), memos = noMemo(s, here).length;
   const done = s.round >= MAX_ROUNDS && !rest.length, said = s.turns.some((t) => t.kind === "say");
-  $("fg-next").textContent = rest.length ? `라운드 ${s.round} 이어서 진행 (호출 ${rest.length + memos}건)`
-    : done ? `라운드 상한(${MAX_ROUNDS}) 도달` : `라운드 ${s.round + 1} 진행 (호출 최대 ${here.length + (s.aiMod ? 1 : 0) + memos}건)`;
+  fgNextLabel();
   $("fg-next").disabled = !!talk.ctl || done || here.length < 2;
   $("fg-summary").disabled = !!talk.ctl || !said;
   cardPicker("fg", s, rest.length > 0 || done);
@@ -465,8 +482,20 @@ function openFgd(s) {
   renderFgd();
 }
 
+/** 다음 라운드 버튼의 호출 수. 직접 질문을 써 넣으면 AI 사회자 호출 1건이 빠진다. */
+function fgNextLabel() {
+  const s = talk.fg.session;
+  if (!s) return;
+  const people = poolMap(), here = s.people.map((u) => people.get(u)).filter(Boolean);
+  const rest = pending(s, here), memos = noMemo(s, here).length, done = s.round >= MAX_ROUNDS && !rest.length;
+  $("fg-next").textContent = rest.length ? `라운드 ${s.round} 이어서 진행 (호출 ${rest.length + memos}건)`
+    : done ? `라운드 상한(${MAX_ROUNDS}) 도달` : `라운드 ${s.round + 1} 진행 (호출 ${here.length + (s.aiMod && !$("fg-input").value.trim() ? 1 : 0) + memos}건)`;
+}
+/** FGD 에 앉힐 사람: 명단에서 체크를 푼 사람을 뺀다. */
+const fgPicked = (src) => src.people.filter((p) => !talk.fg.off.has(p.uuid));
+
 function startFgd() {
-  const src = sources().find((x) => x.id === $("fg-source").value);
+  const src = sources().find((x) => x.id === $("fg-source").value), seats = fgPicked(src);
   const topic = $("fg-topic").value.trim();
   if (!topic) { $("fg-start-note").textContent = "주제를 입력해 주세요."; return; }
   const btn = $("fg-start"), open = talk.fg.session;
@@ -478,10 +507,10 @@ function startFgd() {
   }
   delete btn.dataset.armed;
   const s = { mode: "fgd", title: topic, topic, guide: $("fg-guide").value.trim(), aiMod: $("fg-ai").checked,
-    created: new Date().toISOString(), people: src.people.map((p) => p.uuid), round: 0, turns: [] };
+    created: new Date().toISOString(), people: seats.map((p) => p.uuid), round: 0, turns: [] };
   talk.fg.session = s;
   renderFgd();
-  run("fg", () => collectMemos(s, src.people));
+  run("fg", () => collectMemos(s, seats));
 }
 
 const noMemo = (s, here) => here.filter((p) => !s.turns.some((t) => t.kind === "memo" && t.who === p.uuid));
@@ -493,7 +522,7 @@ async function collectMemos(s, here) {
   for (const p of noMemo(s, here)) {
     const live = addLive($("fg-log"), { who: p.uuid, kind: "memo", ja: "", ko: "" });
     const { sheet, images } = await material({ turns: [] }, p); // 메모는 카드를 보기 전의 반응이다
-    const memo = await callClaude(`${RULES}\n\n${sheet}\n\n【場面】あなたはグループインタビューに参加します。テーマ: ${s.topic}\n他の参加者の意見を聞く前に、このテーマについてのあなたの最初の正直な反応をメモしてください（2〜4文）。このメモは他の参加者には見えません。`, live, false, images);
+    const memo = await callClaude(`${RULES}\n\n${sheet}\n\n【場面】あなたはグループインタビューに参加します。テーマ: ${s.topic}\n他の参加者の意見を聞く前に、このテーマについてのあなたの最初の正直な反応をメモしてください（2〜4文）。テーマの言葉をそのまま繰り返すところから書き出さないでください（「〜なら、まず」のような出だしにしない）。自分用のメモなので、です・ます調でなくてかまいません。このメモは他の参加者には見えません。`, live, false, images);
     s.turns.push({ who: p.uuid, kind: "memo", round: 0, ...memo });
     saveSession(s);
   }
@@ -560,6 +589,7 @@ function summarizeFgd() {
     const out = await callClaude(`${FG_SUMMARY}
 
 주제: ${s.topic}
+이름 읽기: ${s.people.map((u) => people.get(u)).filter(Boolean).map((p) => `${p.name} = ${p.yomi || p.name}`).join(", ")}
 
 [토론 전 첫 반응 메모]
 ${memos || "(없음)"}
@@ -675,7 +705,7 @@ async function exportDocx(prefix) {
   const s = talk[prefix].session, note = $(prefix + "-note");
   if (!s || !downloads) return;
   const who = poolMap().get(s.people[0]) || {};
-  const name = `${s.mode === "fgd" ? "FGD_" + String(s.topic).slice(0, 30) : "인터뷰_" + (who.yomi || who.name || "")}_${String(s.created).slice(0, 10)}.docx`.replace(/[\\/:*?"<>|]/g, " ");
+  const name = `${s.mode === "fgd" ? "FGD_" + String(s.topic).slice(0, 30) : "인터뷰_" + (who.yomi || who.name || "")}_${stamp(s.created).slice(0, 10)}.docx`.replace(/[\\/:*?"<>|]/g, " ");
   try {
     const pics = new Map(); // 보여 준 카드의 이미지. 못 읽은 것은 빼고 글만 넣는다
     for (const t of s.turns) {
@@ -701,6 +731,7 @@ function refreshTalk() {
 function startTalk() {
   $("iv-source").addEventListener("change", renderInterview);
   $("fg-source").addEventListener("change", renderFgd);
+  $("fg-input").addEventListener("input", fgNextLabel);
   $("iv-send").addEventListener("click", sendInterview);
   $("iv-input").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) sendInterview(); });
   $("fg-start").addEventListener("click", startFgd);

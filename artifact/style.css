@@ -255,7 +255,10 @@ textarea { resize: vertical; min-height: 2.8em; line-height: 1.6; }
 .no-ko .msg:not(.summary) .msg-ko { display: none; }
 .round { margin-top: 10px; color: var(--muted); font-size: 12px; font-weight: 600; line-height: 1; letter-spacing: 0.02em; display: flex; align-items: center; gap: 12px; }
 .round::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-.composer { display: flex; flex-direction: column; gap: 10px; }
+/* 대화가 길어져도 질문 칸과 버튼이 화면 아래에 붙어 있게 한다 */
+.composer { display: flex; flex-direction: column; gap: 10px; position: sticky; bottom: 0; z-index: 5; padding: 12px 0; background: var(--bg); box-shadow: 0 -14px 14px -8px var(--bg); }
+.log > * { scroll-margin-bottom: 270px; }
+.fg-pick { display: flex; flex-direction: column; gap: 6px; }
 .composer-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* 자극물 카드 · 인지 단계 */
@@ -342,6 +345,7 @@ body.touring { padding-bottom: 70vh; } /* 맨 아래에 있는 칸도 화면 위
   .tips { margin-top: 0; padding: 8px 12px 8px 24px; border-top: 0; border-left: 1px solid var(--line); }
 }
 @media (max-width: 860px) {
+  .composer { position: static; box-shadow: none; }
   .shell { grid-template-columns: minmax(0, 1fr); }
   .panel { position: static; max-height: none; margin: 16px 16px 0; }
   .tabs { border-radius: 22px; }

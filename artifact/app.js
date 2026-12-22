@@ -6,6 +6,8 @@
 const L = window.LABELS;
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString("ko-KR");
+/** 저장된 시각(세계 표준시)을 이 PC 의 시간 "2026-12-22 08:31" 로 적는다. */
+const stamp = (iso) => { const d = new Date(iso); if (!iso || isNaN(d)) return ""; return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace("T", " "); };
 
 /** DOM 조각을 만든다. 문자열 자식은 항상 텍스트로 들어간다. */
 function h(tag, attrs, ...kids) {
@@ -35,7 +37,8 @@ const nameNodes = (p, cls) => [h("span", { class: cls, lang: "ja", text: p.name 
 const FIELDS = [
   { group: "기본", open: true, key: "sex", label: "성별", ko: L.SEX },
   { group: "기본", type: "age" },
-  { group: "덕질", open: true, key: "seg", label: "덕질 묶음", ko: segName, sortByName: true },
+  { group: "덕질", open: true, key: "seg", label: "덕질 묶음", ko: segName, sortByName: true,
+    note: "K-POP 묶음은 취미에 K-POP을 적은 사람입니다. 댄스·감상이 대부분이고 공연에 다닌다고 적은 사람은 적습니다. 공연·팬미팅 이야기를 들으려면 '아이돌 덕질' 묶음이나 아래의 '라이브·콘서트·페스'를 고르세요." },
   { group: "덕질", key: "flags", label: "반드시 언급한 것", hint: "고른 것 전부 해당", ko: L.FLAG, mode: "all", options: Object.keys(L.FLAG) },
   { group: "지역", key: "metro", label: "권역", options: METROS },
   { group: "지역", key: "region", label: "도도부현", ko: L.REGION },
@@ -157,7 +160,7 @@ function buildField(f) {
     type: "search", id: "q-" + f.key, placeholder: `${options.length}개 중 검색`, "aria-label": f.label + " 검색",
     oninput: (e) => { const q = e.target.value.trim().toLowerCase(); for (const o of list.children) o.hidden = !!q && !o.dataset.text.includes(q); },
   });
-  return h("fieldset", { class: "ctl" }, h("legend", {}, f.label, f.hint && h("span", { class: "hint", text: f.hint })), search, list);
+  return h("fieldset", { class: "ctl" }, h("legend", {}, f.label, f.hint && h("span", { class: "hint", text: f.hint })), search, list, f.note && h("p", { class: "hint", text: f.note }));
 }
 
 /** 조건(state) → 컨트롤 표시. 초기화·불러오기·새 버전 반영 때 쓴다. */
@@ -450,7 +453,7 @@ function renderGroups() {
     return h("li", { class: "group-item" },
       h("div", { class: "group-name", text: String(g.name || "(이름 없음)") }),
       h("div", { class: "group-actions" }, h("button", { type: "button", class: "btn small", text: "불러오기", onclick: () => loadGroup(g) }), del),
-      h("div", { class: "group-meta", text: `${members.length}명 · ${String(g.created || "").slice(0, 16).replace("T", " ")} · 뽑기 번호 ${g.seed} · ${conds.length ? conds.join(" / ") : "조건 없음"}` }),
+      h("div", { class: "group-meta", text: `${members.length}명 · ${stamp(g.created)} · 뽑기 번호 ${g.seed} · ${conds.length ? conds.join(" / ") : "조건 없음"}` }),
       h("div", { class: "group-meta", lang: "ja", text: members.map((m) => `${m.name}(${m.age})`).join("、") }));
   }));
 }
@@ -481,7 +484,7 @@ async function saveGroup() {
     });
     $("group-name").value = "";
     saving = false;
-    renderSaveState(`'${name}' 그룹을 저장했습니다 (${drawn.length}명).`);
+    renderSaveState(`'${name}' 그룹을 저장했습니다 (${drawn.length}명). 이제 '페르소나' 탭에서 한 명씩 살펴보거나, '1:1 인터뷰'·'FGD' 탭의 명단에서 이 그룹을 골라 시작하세요.`);
   } catch (e) {
     saving = false;
     renderSaveState(e && e.code === "invalid_argument" ? "이 화면에서는 저장 권한이 없습니다." : "저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.");

@@ -16,7 +16,8 @@ OUT = core.ROOT / "artifact"
 EXPECTED = 2982  # 풀 2,993명 - 서술문 속 나이가 실제와 다른 11명
 
 # 덕질 근거로 보여 줄 문장: 취미·예술 취향 서술에서 이 말이 들어간 문장만 고른다
-FANDOM = re.compile(r"K-POP|韓流|アイドル|握手会|ファンミ|チェキ|ペンライト|ファンクラブ|遠征|グッズ|コンサート|"
+# 원본 서술문은 "K‑POP"처럼 다른 하이픈(U+2011 등)을 쓰기도 한다. 일반 하이픈만 찾으면 K-POP 묶음 12명의 근거 문장이 비어 버린다(2026-12-22 수정).
+FANDOM = re.compile(r"K[-‐‑‒–—―－]?POP|韓流|アイドル|握手会|ファンミ|チェキ|ペンライト|ファンクラブ|遠征|グッズ|コンサート|"
                     r"推し(活|アイドル|メン|グッズ|キャラ|ライブ|曲|事|ごと|の|が|を|に|は|と)|(?<!ド)ライブ(?!ラリ)")
 
 
@@ -59,6 +60,8 @@ LONG = ["arts", "detailed", "travel", "culture", "work", "hobby_list"]
 light, chunks = [], {}
 for r in rows:
     r["fandom"] = fandom_sentences(r["hobbies"], r["arts"])
+    if not r["fandom"]:  # 서술문에는 없고 취미 목록에만 있는 사람(예: "K-POPカラオケ")은 그 항목을 근거로 보여 준다
+        r["fandom"] = [x for x in (i.strip(" []'\"") for i in (r["hobby_list"] or "").split(",")) if FANDOM.search(x)]
     r["yomi"] = YOMI["last"][r.pop("last_name")] + " " + YOMI["first"][r.pop("first_name")]
     chunks.setdefault(r["uuid"][0], []).append({"uuid": r["uuid"], **{k: r[k] for k in LONG}})
     light.append({k: v for k, v in r.items() if k not in LONG})
@@ -70,6 +73,8 @@ for key, part in chunks.items():
 assert len(json.loads((OUT / "pool.json").read_text(encoding="utf-8"))) == EXPECTED
 assert sum(len(json.loads(p.read_text(encoding="utf-8"))) for p in (OUT / "detail").glob("*.json")) == EXPECTED
 none = sum(not r["fandom"] for r in light)
+# 근거 문장이 없는 사람에게는 화면과 지침이 "최애 활동 태그만 있다"고 적으므로, 그 말이 사실인지 확인한다
+assert all("推し活" in r["aspects"] for r in light if not r["fandom"])
 print(f"pool.json: {len(light):,}명, {(OUT / 'pool.json').stat().st_size / 1e6:.1f} MB")
 print(f"detail/: {len(chunks)}개 파일, 합계 {sum(p.stat().st_size for p in (OUT / 'detail').glob('*.json')) / 1e6:.1f} MB")
 print(f"덕질 근거 문장이 없는 사람(가치관 태그에만 推し活): {none}명")
