@@ -145,6 +145,7 @@ h1.h2 { font: 600 20px/1.4 var(--font); letter-spacing: -0.02em; }
 .att-open:hover .nm { text-decoration: underline; text-underline-offset: 4px; }
 #tk-attached .row-text { flex: 1; min-width: 0; }
 #tk-attached .nm { font-size: 14px; line-height: 1.5; }
+#tk-attached .att-x { flex: none; } /* 시작 전에는 아래 큰 단추의 규칙(.fresh)이 걸려 가로로 늘어난다 */
 #tk-attached:empty { display: none; }
 .tools { display: none; gap: 8px; }
 

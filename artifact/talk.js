@@ -393,7 +393,8 @@ function renderCardSide() {
     h("p", { class: "caption", text: cards.length ? "누르면 질문과 함께 보여 줘요." : cardsLoaded || !db ? "아직 자료 카드가 없어요." : "자료를 불러오는 중이에요." }),
     list.length && h("ul", { class: "picks" }, list.map((c) => h("li", {}, h("button", { type: "button", class: "pick", "data-k": "c" + c.id, "aria-pressed": shown.has(c.id) ? null : String(on === c.id), onclick: () => (shown.has(c.id) ? previewCard(c) : attachCard(c)) },
       thumb(c), h("span", {}, String(c.title), shown.has(c.id) ? h("span", { class: "caption seen", text: "✓ 봄" }) : on === c.id && h("span", { class: "caption on", text: flow.mode !== "fgd" ? "질문에 붙임" : fresh() ? "첫 질문에 붙임" : "다음 질문에 붙임" })))))),
-    h("div", {}, btn(cards.length ? `모두 보기 (${cards.length})` : "새 카드 쓰기", () => (cards.length ? pickCard((c) => attachCard(c, true)) : (closeSides(), openCards())), "", { "data-k": "all" })));
+    h("div", {}, btn(cards.length ? `모두 보기 (${cards.length})` : "새 카드 쓰기", () => (cards.length ? pickCard((c) => attachCard(c, true)) : (closeSides(), openCards())), "", { "data-k": "all" })),
+    cards.some((c) => c.image && c.image.from) && h("p", { class: "caption", text: PRESET.photoNote }));
 }
 
 /** 다음 질문과 함께 나갈 자료 한 칸: 사진, 제목, 무엇이 전달되는지, 빼기. 바뀐 것이 없으면 그대로 둔다(글자를 칠 때마다 사진이 깜빡이지 않게). */
