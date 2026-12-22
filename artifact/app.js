@@ -1,12 +1,12 @@
-// TWS 일본 팬 패널 — 패널 꾸리기: 컨트롤패널로 좁히기 → 번호로 뽑기 → 그룹 저장. 여기서 Claude 호출은 번역 버튼뿐이다.
-// 1:1 인터뷰와 FGD 는 talk.js 에 있다.
-// 데이터(pool.json)와 저장된 그룹은 모두 남이 쓴 값으로 취급한다: 화면에는 textContent 로만 넣는다.
+// TWS 일본 팬 패널 — 단계 이동(홈 → 1 사람 → 2 질문 → 3 대화 → 4 정리)과 홈·사람 화면.
+// 질문·대화·정리는 talk.js, 자료 카드는 cards.js 에 있다. 화면 문구와 빠른 조건은 preset.js, 화면 기준은 DESIGN.md.
+// 데이터(pool.json)와 저장된 기록은 모두 남이 쓴 값으로 취급한다: 화면에는 textContent 로만 넣는다.
 "use strict";
 
 const L = window.LABELS;
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString("ko-KR");
-/** 저장된 시각(세계 표준시)을 이 PC 의 시간 "2026-12-22 08:31" 로 적는다. */
+/** 저장된 시각(세계 표준시)을 이 PC의 시간 "2026-12-22 08:31" 로 적는다. */
 const stamp = (iso) => { const d = new Date(iso); if (!iso || isNaN(d)) return ""; return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace("T", " "); };
 
 /** DOM 조각을 만든다. 문자열 자식은 항상 텍스트로 들어간다. */
@@ -22,28 +22,54 @@ function h(tag, attrs, ...kids) {
   for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid);
   return el;
 }
+const btn = (text, onclick, cls, attrs) => h("button", { type: "button", class: "btn" + (cls ? " " + cls : ""), text, onclick, ...attrs });
+
+/** 화면 아래에 잠깐 뜨는 한마디 */
+let toastTimer;
+function toast(text) {
+  ([...document.querySelectorAll("dialog[open]")].pop() || document.body).append($("toast")); // 창이 열려 있으면 그 안에 띄워야 가려지지 않는다
+  $("toast").textContent = text;
+  $("toast").hidden = !text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $("toast").hidden = true; }, 6000);
+}
 
 const LEVELS = ["very low", "low", "average", "high", "very high"];
 const TIERS = ["학생", "중소", "중견", "대기업", "공무원", "기타(농림어업 등)"];
 const BANDS = ["18-19", "20-24", "25-29", "30-35"];
 const METROS = ["수도권", "간사이", "나고야·후쿠오카", "지방"];
-const FRUGAL = { all: "상관없음", only: "지출 보수형만", exclude: "지출 보수형 제외" };
-// K-POP 묶음은 팬이 아니라 취미로 K-POP 을 적은 사람이라, 화면에는 그렇게 적는다(데이터 값 "A_K-POP" 은 그대로).
+const FRUGAL = { all: "상관없음", only: "돈에 신중한 사람만", exclude: "돈에 신중한 사람 빼기" };
+// K-POP 묶음은 팬이 아니라 취미로 K-POP을 적은 사람이라, 화면에는 그렇게 적는다(데이터 값 "A_K-POP" 은 그대로).
 const segName = (s) => (s === "A_K-POP" ? "K-POP 취미(댄스·감상)" : s.replace(/^[A-Z]_/, ""));
-/** 이름 + 그 아래 한글 독음(추정). 목록·카드·말풍선에서 같이 쓴다. */
-const nameNodes = (p, cls) => [h("span", { class: cls, lang: "ja", text: p.name }), p.yomi && h("span", { class: "yomi", text: p.yomi })];
 
-// 컨트롤패널 정의. key 는 조건(state)과 사람 레코드에서 같은 이름을 쓴다.
-// mode: 없음 = 고른 값 중 하나와 같으면 통과 / "all" = 고른 것 전부 보유 / "any" = 하나라도 보유
+/** 이름은 한글 독음(추정)이 먼저, 원문 표기는 작게. */
+const nameOf = (p) => (p && (p.yomi || p.name)) || "참가자";
+const nameNodes = (p) => [h("span", { class: "nm", text: nameOf(p) }), p.yomi && h("span", { class: "kj", lang: "ja", text: p.name })];
+/** 가상 얼굴 사진의 주소. 같은 사람은 늘 같은 얼굴이다. */
+const faceOf = (p) => { const [key, n] = PRESET.faces[p.sex][p.age < 25 ? 0 : 1]; return `face/${key}${hash(p.uuid) % n}.webp`; };
+const face = (p, size = "") => h("img", { class: ("face " + size).trim(), src: faceOf(p), alt: "", loading: "lazy", onerror: (e) => e.target.remove() });
+const regionKo = (p) => L.REGION[p.region] || p.region;
+const personLine = (p) => `${p.age}세 ${L.SEX[p.sex]} · ${regionKo(p)}`;
+/** 즐기는 방식과 말하는 성향을 한 줄로 */
+function traitLine(p) {
+  const ways = Object.entries(PRESET.wayWords).filter(([f]) => p.flags.includes(f)).map(([, w]) => w);
+  const talk = LEVELS.indexOf(p.e) - 2;
+  return [ways.length ? ways.join("·") : segName(p.seg), talk > 0 ? "말이 많은 편" : talk < 0 ? "말수가 적은 편" : "", p.frugal ? "돈에 신중" : ""].filter(Boolean).join(" · ");
+}
+
+// '조건 더 보기' 창의 항목. key 는 조건(state)과 사람 레코드에서 같은 이름을 쓴다.
+// mode: 없음 = 고른 값 중 하나와 같으면 통과 / "all" = 고른 것 전부 보유 / "any" = 하나라도 보유. quick: 첫 화면의 알약으로만 고른다.
 const FIELDS = [
-  { group: "기본", open: true, key: "sex", label: "성별", ko: L.SEX },
-  { group: "기본", type: "age" },
-  { group: "덕질", open: true, key: "seg", label: "덕질 묶음", ko: segName, sortByName: true,
-    note: "'K-POP 취미'는 취미에 K-POP을 적은 사람입니다(댄스 연습·감상·가라오케). 굿즈나 최애 활동을 적은 사람은 없습니다. 팬 활동을 하는 사람은 '아이돌 덕질'에 있고, 어떤 아이돌인지는 원본에 적혀 있지 않습니다." },
-  { group: "덕질", key: "flags", label: "반드시 언급한 것", hint: "고른 것 전부 해당", ko: L.FLAG, mode: "all", options: Object.keys(L.FLAG),
-    note: "즐기는 방식으로도 좁힐 수 있습니다: 가서 봄 / 영상·방송으로 봄 / SNS / 굿즈 / 댄스 / 가라오케. 콘셉트 반응을 볼 때는 방식이 다른 사람을 섞어야 반응이 갈립니다." },
-  { group: "지역", key: "metro", label: "권역", options: METROS },
-  { group: "지역", key: "region", label: "도도부현", ko: L.REGION },
+  { quick: true, key: "sex", label: "성별", ko: L.SEX },
+  { quick: true, key: "band", label: "나이", ko: (v) => v + "세" },
+  { quick: true, key: "metro", label: "지역" },
+  { quick: true, key: "ways", src: "flags", mode: "any", label: "즐기는 방식", ko: PRESET.wayWords },
+  { group: "대상", open: true, type: "core" },
+  { group: "대상", type: "age" },
+  { group: "덕질", key: "seg", label: "덕질 묶음", ko: segName, sortByName: true,
+    note: "'K-POP 취미'는 취미에 K-POP을 적은 사람이에요(댄스 연습·감상·가라오케). 굿즈나 최애 활동을 적은 사람은 없어요. 팬 활동을 하는 사람은 '아이돌 덕질'에 있고, 어떤 아이돌인지는 원본에 적혀 있지 않아요." },
+  { group: "덕질", key: "flags", label: "반드시 언급한 것", hint: "고른 것 전부 해당", ko: L.FLAG, mode: "all", options: Object.keys(L.FLAG) },
+  { group: "사는 곳", key: "region", label: "도도부현", ko: L.REGION },
   { group: "생활", key: "tier", label: "직업 규모", options: TIERS },
   { group: "생활", key: "industry", label: "업종", ko: L.INDUSTRY },
   { group: "생활", key: "marital", label: "결혼 여부", ko: L.MARITAL },
@@ -54,31 +80,112 @@ const FIELDS = [
     group: "성격", key: k, options: LEVELS, ko: L.LEVEL,
     label: L.BIG5[{ e: "extraversion", a: "agreeableness", o: "openness", c: "conscientiousness", n: "neuroticism" }[k]],
   })),
+  { group: "뽑기 번호", type: "seed" },
 ];
 const LISTS = FIELDS.filter((f) => f.key);
 const label = (f, v) => (typeof f.ko === "function" ? f.ko(v) : (f.ko && f.ko[v]) || v);
 
 const DEFAULT = {
   ...Object.fromEntries(LISTS.map((f) => [f.key, []])),
-  age: [18, 35], frugal: "all", size: 6, seed: 1,
+  core: true, age: [18, 35], frugal: "all", size: 6, seed: 1,
 };
 let state = structuredClone(DEFAULT);
-let pool = [], matched = [], drawn = [];
+let pool = [], byId = new Map(), matched = [], drawn = [];
 let db = null, groups = [], groupsLoaded = false, saving = false;
-let downloads = null; // 파일 내려받기 (claude.ai 안에서만 켜진다)
-let sample = null, translating = null, trNote = { uuid: null, text: "" }, view = "panel";
-let showTr = true; // 번역이 있는 사람: true = 번역을 원문 자리에 보여 준다, false = 원문
+let downloads = null;      // 파일 내려받기 (claude.ai 안에서만 켜진다)
+let sample;                // Claude 부르기. undefined = 연결 중, null = 이 화면에서는 못 씀
+let translating = null, trNote = { uuid: null, text: "" }, showTr = true; // 번역이 있는 사람: true = 번역을 원문 자리에 보여 준다
 const translations = new Map(); // uuid → { fandom, hobbies, persona, finance } 한국어 번역
 
+// ── 단계 이동 ────────────────────────────────────────────────────────────────
+const STEPS = [["people", "사람"], ["ask", "질문"], ["talk", "대화"], ["wrap", "정리"]];
+const blankFlow = (mode) => ({ mode, step: "home", far: 0, pick: null, off: [], set: PRESET.sets[0].id, drafts: {}, topic: "", questions: [], ai: true, session: null, qi: null, attach: null, scroll: {} });
+let flow = blankFlow(null);
+const stepNo = (s) => STEPS.findIndex(([k]) => k === s);
+
+function go(step) {
+  flow.scroll[flow.step] = window.scrollY;
+  if (!talk.ctl) { talk.note = ""; $("wr-note").textContent = ""; }
+  flow.step = step;
+  flow.far = Math.max(flow.far, stepNo(step));
+  $("toast").hidden = true;
+  for (const s of ["home", ...STEPS.map(([k]) => k)]) $("view-" + s).hidden = s !== step;
+  renderSteps();
+  render();
+  const y = flow.scroll[step];
+  window.scrollTo(0, y != null ? y : step === "talk" ? document.documentElement.scrollHeight : 0);
+  const title = $("view-" + step).querySelector("h1");
+  if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
+}
+const RENDER = { home: () => renderHome(), people: () => renderPeople(), ask: () => renderAsk(), talk: () => renderTalk(), wrap: () => renderWrap() };
+const render = () => RENDER[flow.step]();
+/** 저장소나 연결 상태가 바뀌었을 때. 답을 받는 중이거나 글을 쓰는 중인 자리는 건드리지 않는다. */
+function refresh() {
+  if (!pool.length || talk.ctl) return;
+  flow.step === "ask" ? paintAsk() : render();
+  refreshSheet();
+}
+
+function renderSteps() {
+  const at = stepNo(flow.step);
+  $("steps").replaceChildren(...(at < 0 ? [] : [
+    at > 0 && h("button", { type: "button", class: "step back", text: "이전 단계", onclick: () => go(STEPS[at - 1][0]) }),
+    ...STEPS.map(([k, name], i) => h("button", { type: "button", class: "step" + (i < at ? " done" : ""), disabled: i > flow.far && i !== at, "aria-current": i === at ? "step" : null, onclick: () => i !== at && go(k) },
+      h("span", { class: "of", text: `${i + 1}/4 ` }), h("span", { class: "no", text: i < at ? "✓ " : `${i + 1} ` }), name))].filter(Boolean)));
+}
+
+/** 새로 시작: 홈의 큰 버튼 둘 */
+function begin(mode, pick) {
+  if (talk.ctl) return toast("지금 답을 받고 있어요. 다 받은 뒤에 눌러 주세요.");
+  flow = blankFlow(mode);
+  loadSet(flow.set);
+  if (pick) { flow.pick = pick.uuid; return go("ask"); }
+  go("people");
+}
+
+// ── 옆 창 ────────────────────────────────────────────────────────────────────
+let sheetFn = null;
+/** 내용은 만드는 함수로 받는다: 번역처럼 나중에 바뀌는 것이 있으면 같은 함수로 다시 그린다. */
+function openSheet(title, make) {
+  sheetFn = make;
+  $("sheet-title").replaceChildren(...[].concat(title));
+  $("sheet-body").replaceChildren(...make().filter(Boolean));
+  if (!$("sheet").open) $("sheet").showModal();
+  $("sheet-body").scrollTop = 0;
+}
+function refreshSheet() {
+  if ($("sheet").open && sheetFn) { const y = $("sheet-body").scrollTop; $("sheet-body").replaceChildren(...sheetFn().filter(Boolean)); $("sheet-body").scrollTop = y; }
+}
+
+// ── 홈 ───────────────────────────────────────────────────────────────────────
+function renderHome() {
+  const list = sessionList(), ready = flow.mode && !flow.session && flow.far >= 1 && seats(); // 질문을 정하다가 홈에 온 경우
+  $("resume").hidden = !list.length && !(ready && ready.length);
+  $("resume-list").replaceChildren(...(ready && ready.length ? [h("li", {}, h("button", { type: "button", class: "row", onclick: () => go("ask") },
+    h("span", { class: "row-text" }, h("span", { class: "nm", text: "쓰던 질문으로 돌아가기" }), h("span", { class: "row-meta", text: `${flow.mode === "fgd" ? `좌담회 ${ready.length}명` : `${nameOf(ready[0])} 님과 1:1`} · 아직 시작 전` })), h("span", { class: "go", "aria-hidden": "true", text: "→" })))] : []), ...list.slice(0, 5).map(sessionRow));
+  $("resume-all").hidden = list.length <= 5;
+  $("resume-all").textContent = `지난 대화 ${list.length}개 모두 보기`;
+}
+function sessionRow(doc) {
+  const last = (doc.turns || []).filter((t) => t.kind === "say").pop();
+  return h("li", {}, h("button", { type: "button", class: "row", onclick: () => { $("sheet").close(); openSession(doc); } },
+    h("span", { class: "row-text" }, h("span", { class: "nm", text: sessionTitle(doc) }),
+      h("span", { class: "row-meta", text: `${sessionStatus(doc)} · ${stamp(doc.updated || doc.created)}` }),
+      last && h("span", { class: "row-meta", text: `“${String(last.ko || last.ja).slice(0, 44)}${String(last.ko || last.ja).length > 44 ? "…" : ""}”` })),
+    h("span", { class: "go", "aria-hidden": "true", text: "→" })));
+}
+
 // ── 좁히기 ──────────────────────────────────────────────────────────────────
+const isCore = (p) => PRESET.coreFlags.some((f) => p.flags.includes(f));
 function matches(p, s) {
+  if (s.core && !isCore(p)) return false;
   if (p.age < s.age[0] || p.age > s.age[1]) return false;
   if (s.frugal === "only" && !p.frugal) return false;
   if (s.frugal === "exclude" && p.frugal) return false;
   for (const f of LISTS) {
     const sel = s[f.key];
     if (!sel.length) continue;
-    const v = p[f.key];
+    const v = p[f.src || f.key];
     if (f.mode === "all") { if (!sel.every((x) => v.includes(x))) return false; }
     else if (f.mode === "any") { if (!sel.some((x) => v.includes(x))) return false; }
     else if (!sel.includes(v)) return false;
@@ -100,15 +207,18 @@ function hash(str) {
 }
 
 function draw(people, size, seed) {
-  return people.map((p) => [hash(p.uuid + ":" + seed), p]).sort((a, b) => a[0] - b[0]).slice(0, size).map((x) => x[1]);
+  const seen = new Set(), first = [], rest = []; // 얼굴이 겹치는 사람은 뒤로 미룬다
+  for (const [, p] of people.map((p) => [hash(p.uuid + ":" + seed), p]).sort((a, b) => a[0] - b[0])) (seen.has(faceOf(p)) ? rest : (seen.add(faceOf(p)), first)).push(p);
+  return [...first, ...rest].slice(0, size);
 }
 
-/** 조건을 사람이 읽는 말로 */
-function describe(s) {
+/** 조건을 사람이 읽는 말로. extra: 첫 화면의 알약에 보이지 않는 것만 */
+function describe(s, extra) {
   const parts = [];
+  if (!s.core && !extra) parts.push("그 밖의 최애 활동 포함");
   for (const f of LISTS) {
     const sel = s[f.key] || [];
-    if (!sel.length) continue;
+    if (!sel.length || (extra && f.quick)) continue;
     const names = sel.map((v) => label(f, v));
     parts.push((f.group === "성격" ? f.label.split(" ")[0] + " " : "") + (names.length > 3 ? `${names.slice(0, 3).join("·")} 외 ${names.length - 3}` : names.join("·")));
   }
@@ -117,7 +227,89 @@ function describe(s) {
   return parts;
 }
 
-// ── 컨트롤패널 그리기 (처음 한 번) ─────────────────────────────────────────────
+// ── 1 사람: 알약과 명단 ────────────────────────────────────────────────────────
+function buildQuick() {
+  $("quick").replaceChildren(...PRESET.quick.map((q) => h("fieldset", { class: "quick-row" }, h("legend", { text: q.label }),
+    h("div", { class: "chips" }, q.chips.map(([text, values]) => h("button", { type: "button", class: "chip", text, "data-key": q.key, "data-values": values.join("|"),
+      onclick: () => {
+        const on = values.every((v) => state[q.key].includes(v));
+        state[q.key] = on ? state[q.key].filter((v) => !values.includes(v)) : [...new Set([...state[q.key], ...values])];
+        update();
+      } }))))));
+}
+
+/** 지금 자리에 앉는 사람들. 대화가 이미 열려 있으면 그 대화의 사람들, keep 은 같은 사람들과 새로 시작할 때. */
+const seats = () => (flow.session ? hereOf(flow.session) : flow.mode === "1on1" ? [byId.get(flow.pick)].filter(Boolean) : flow.keep ? flow.keep.map((u) => byId.get(u)).filter(Boolean) : drawn.filter((p) => !flow.off.includes(p.uuid)));
+
+/** list: 불러온 명단의 사람들. 뽑는 방법이 바뀌어도 저장한 사람 그대로 나오고, 조건을 바꾸면 새로 뽑는다. */
+function update(list) {
+  matched = pool.filter((p) => matches(p, state));
+  state.list = list && list.length && list.every((u) => byId.has(u)) ? list : null;
+  drawn = state.list ? list.map((u) => byId.get(u)) : draw(matched, state.size, state.seed);
+  flow.off = flow.off.filter((u) => drawn.some((p) => p.uuid === u));
+  syncControls();
+  if (flow.step === "people") renderPeople();
+}
+
+function renderPeople() {
+  const fgd = flow.mode === "fgd", s = flow.session;
+  for (const c of $("quick").querySelectorAll(".chip")) c.setAttribute("aria-pressed", String(c.dataset.values.split("|").every((v) => state[c.dataset.key].includes(v))));
+  const here = drawn.filter((p) => !flow.off.includes(p.uuid));
+  $("pp-count").textContent = !matched.length ? "조건에 맞는 사람이 없어요." : fgd ? `${fmt(matched.length)}명 중 ${drawn.length}명을 뽑았어요.` : `${fmt(matched.length)}명 중 ${drawn.length}명이에요. 이야기할 사람을 누르세요.`;
+  $("pp-size-wrap").hidden = !fgd;
+  $("pp-size").replaceChildren(...[...new Set([4, 5, 6, 7, 8, state.size])].sort((a, b) => a - b).map((n) => h("option", { value: String(n), text: `${n}명` })));
+  $("pp-size").value = String(state.size);
+  $("reroll").hidden = !matched.length;
+
+  const open = $("pp-open"), talking = s && s.turns.length;
+  open.hidden = !talking;
+  if (talking) open.replaceChildren(h("span", { text: `'${sessionTitle(s)}' 대화는 그대로 남아 있어요. 여기서 사람을 고르면 새 대화가 시작돼요.` }), btn("대화로 돌아가기", () => go("talk")));
+
+  const extra = describe(state, true), note = $("pp-note"), noFrugal = fgd && here.length >= 4 && !here.some((p) => p.frugal);
+  const few = fgd && matched.length < 4;
+  const clear = () => { state = { ...structuredClone(DEFAULT), size: state.size, seed: state.seed }; update(); };
+  const notes = !matched.length || few ? [h("span", { text: matched.length ? `조건에 맞는 사람이 ${matched.length}명뿐이에요. 좌담회는 4명부터 할 수 있어요.` : "조건을 줄이면 사람이 나와요." }), btn("조건 모두 지우기", clear)]
+    : noFrugal ? [h("span", { text: "돈에 신중한 사람이 한 명도 없어요. 모두 쉽게 지갑을 여는 자리가 되면 반대 의견이 덜 나올 수 있어요." }), matched.some((p) => p.frugal) && btn("섞어서 다시 뽑기", mixIn)]
+      : extra.length ? [h("span", { text: `더 건 조건: ${extra.join(", ")}` }), btn("이 조건 지우기", () => { const q = Object.fromEntries(FIELDS.filter((f) => f.quick).map((f) => [f.key, state[f.key]])); clear(); Object.assign(state, q); update(); })] : [];
+  note.hidden = !notes.length;
+  note.classList.toggle("plain", !noFrugal || few);
+  note.replaceChildren(...notes.filter(Boolean));
+
+  $("roster").replaceChildren(...drawn.map((p) => {
+    const off = flow.off.includes(p.uuid);
+    const text = h("span", { class: "row-text" }, h("span", {}, nameNodes(p)), h("span", { class: "row-meta", text: personLine(p) }), h("span", { class: "row-meta", text: traitLine(p) }));
+    return h("li", {}, fgd
+      ? h("label", { class: "row" + (off ? " off" : "") }, h("input", { type: "checkbox", id: "seat-" + p.uuid, checked: !off, onchange: () => { flow.off = off ? flow.off.filter((u) => u !== p.uuid) : [...flow.off, p.uuid]; renderPeople(); $("seat-" + p.uuid).focus(); } }), face(p), text)
+      : h("button", { type: "button", class: "row", onclick: () => choose(p) }, face(p), text, h("span", { class: "go", "aria-hidden": "true", text: "→" })),
+      btn("자세히", () => openPerson(p), "", { "aria-label": `${nameOf(p)} 자세히 보기` }));
+  }));
+
+  $("pp-bar").hidden = !fgd;
+  const ok = here.length >= 4 && here.length <= 8;
+  $("pp-foot").textContent = ok ? "빼고 싶은 사람은 체크를 끄세요." : `좌담회는 4~8명으로 해요. 지금은 ${here.length}명이에요.`;
+  $("pp-next").textContent = `이 ${here.length}명으로 계속`;
+  $("pp-next").disabled = !ok;
+}
+
+/** 돈에 신중한 사람이 한 명 이상 들어올 때까지 번호를 넘긴다 */
+function mixIn() {
+  for (let i = 0; i < 500; i++) {
+    state.seed = state.seed >= 9999 ? 1 : state.seed + 1;
+    if (draw(matched, state.size, state.seed).some((p) => p.frugal)) break;
+  }
+  update();
+}
+
+/** 1:1에서 사람을 골랐다. 같은 사람과의 대화가 열려 있으면 이어 간다. */
+function choose(p) {
+  if (talk.ctl) return toast("지금 답을 받고 있어요. 다 받은 뒤에 눌러 주세요.");
+  if (!(flow.session && flow.session.people[0] === p.uuid)) dropSession();
+  flow.pick = p.uuid;
+  $("sheet").close();
+  go("ask");
+}
+
+// ── 조건 더 보기 ───────────────────────────────────────────────────────────────
 function countValues(f) {
   const counts = new Map();
   for (const p of pool) for (const v of [].concat(p[f.key])) counts.set(v, (counts.get(v) || 0) + 1);
@@ -125,13 +317,12 @@ function countValues(f) {
 }
 
 function buildControls() {
-  const root = $("controls");
   const bodies = new Map();
   for (const f of FIELDS) {
+    if (f.quick) continue;
     if (!bodies.has(f.group)) {
       const body = h("div", { class: "group-body" });
-      root.append(h("details", { class: "group", open: !!f.open, "data-group": f.group },
-        h("summary", {}, f.group, h("span", { class: "badge", hidden: true })), body));
+      $("controls").append(h("details", { class: "group", open: !!f.open, "data-group": f.group }, h("summary", {}, f.group, h("span", { class: "badge", hidden: true })), body));
       bodies.set(f.group, body);
     }
     bodies.get(f.group).append(buildField(f));
@@ -139,40 +330,44 @@ function buildControls() {
 }
 
 function buildField(f) {
-  if (f.type === "age") {
-    return h("div", { class: "ctl" }, h("span", { class: "ctl-label", text: "나이" }),
-      h("div", { class: "range" },
-        h("input", { type: "number", id: "age-lo", min: 18, max: 35, step: 1, inputmode: "numeric", "aria-label": "최소 나이" }), "~",
-        h("input", { type: "number", id: "age-hi", min: 18, max: 35, step: 1, inputmode: "numeric", "aria-label": "최대 나이" }), "세"));
-  }
+  const num = (id, min, max, name) => h("input", { type: "number", id, min, max, step: 1, inputmode: "numeric", "aria-label": name });
+  if (f.type === "core") return h("label", { class: "check" }, h("input", { type: "checkbox", id: "core" }), `${PRESET.coreLabel} (${fmt(pool.filter(isCore).length)}명)`);
+  if (f.type === "age") return h("div", { class: "ctl" }, h("span", { class: "ctl-label", text: "나이를 정확히" }), h("div", { class: "range" }, num("age-lo", 18, 35, "최소 나이"), "~", num("age-hi", 18, 35, "최대 나이"), "세"));
+  if (f.type === "seed") return h("div", { class: "ctl" }, h("p", { class: "caption", text: "같은 조건과 번호면 언제나 같은 사람이 나와요." }), h("div", { class: "range" }, num("seed", 1, 9999, "뽑기 번호")));
   if (f.type === "frugal") {
-    return h("fieldset", { class: "ctl" },
-      h("legend", {}, "지출 성향", h("span", { class: "hint", text: "절약·저축 언급 또는 절약·가성비 태그" })),
-      h("div", { class: "opts" }, Object.entries(FRUGAL).map(([v, text]) =>
-        h("label", { class: "opt" }, h("input", { type: "radio", name: "frugal", id: "frugal-" + v, value: v }), h("span", { class: "t", text })))));
+    return h("fieldset", { class: "ctl" }, h("legend", {}, "지출 성향", h("span", { class: "caption", text: "절약·저축을 언급한 사람을 '돈에 신중'으로 봐요" })),
+      h("div", { class: "opts" }, Object.entries(FRUGAL).map(([v, text]) => h("label", { class: "opt" }, h("input", { type: "radio", name: "frugal", id: "frugal-" + v, value: v }), h("span", { class: "t", text })))));
   }
   const counts = countValues(f);
-  let options = f.options || [...counts.keys()].sort((a, b) => (f.sortByName ? a.localeCompare(b) : counts.get(b) - counts.get(a) || a.localeCompare(b)));
-  const long = options.length > 8;
-  const list = h("div", { class: "opts" + (long ? " list" : "") }, options.map((v, i) =>
+  const options = f.options || [...counts.keys()].sort((a, b) => (f.sortByName ? a.localeCompare(b) : counts.get(b) - counts.get(a) || a.localeCompare(b)));
+  const list = h("div", { class: "opts" + (options.length > 14 ? " list" : "") }, options.map((v, i) =>
     h("label", { class: "opt", "data-text": (label(f, v) + " " + v).toLowerCase() },
       h("input", { type: "checkbox", id: `c-${f.key}-${i}`, "data-key": f.key, value: v }),
       h("span", { class: "t" }, h("span", { text: label(f, v) }), h("span", { class: "c", text: fmt(counts.get(v) || 0) })))));
-  const search = long && options.length > 14 && h("input", {
-    type: "search", id: "q-" + f.key, placeholder: `${options.length}개 중 검색`, "aria-label": f.label + " 검색",
+  const search = options.length > 14 && h("input", {
+    type: "search", id: "q-" + f.key, placeholder: `${options.length}개 중 찾기`, "aria-label": f.label + " 찾기",
     oninput: (e) => { const q = e.target.value.trim().toLowerCase(); for (const o of list.children) o.hidden = !!q && !o.dataset.text.includes(q); },
   });
-  return h("fieldset", { class: "ctl" }, h("legend", {}, f.label, f.hint && h("span", { class: "hint", text: f.hint })), search, list, f.note && h("p", { class: "hint", text: f.note }));
+  return h("fieldset", { class: "ctl" }, h("legend", {}, f.label, f.hint && h("span", { class: "caption", text: f.hint })), search, list, f.note && h("p", { class: "caption", text: f.note }));
 }
 
-/** 조건(state) → 컨트롤 표시. 초기화·불러오기·새 버전 반영 때 쓴다. */
+/** 조건(state) → 창의 표시 */
 function syncControls() {
-  for (const el of document.querySelectorAll("#controls input[data-key]")) el.checked = state[el.dataset.key].includes(el.value);
+  for (const el of $("controls").querySelectorAll("input[data-key]")) el.checked = state[el.dataset.key].includes(el.value);
+  $("core").checked = state.core;
   $("age-lo").value = state.age[0];
   $("age-hi").value = state.age[1];
   $("frugal-" + state.frugal).checked = true;
-  $("size").value = state.size;
   $("seed").value = state.seed;
+  for (const d of $("controls").querySelectorAll("details")) {
+    const n = FIELDS.filter((f) => f.group === d.dataset.group).reduce((sum, f) => sum + (f.key ? state[f.key].length
+      : f.type === "age" ? +(state.age[0] !== 18 || state.age[1] !== 35) : f.type === "frugal" ? +(state.frugal !== "all") : f.type === "core" ? +!state.core : 0), 0);
+    const badge = d.querySelector(".badge");
+    badge.hidden = !n;
+    badge.textContent = n;
+  }
+  $("more-done").textContent = matched.length ? `${fmt(matched.length)}명 보기` : "맞는 사람이 없어요. 닫기";
+  renderDist();
 }
 
 const clamp = (v, lo, hi, fallback) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fallback);
@@ -181,18 +376,17 @@ function readControl(el) {
   if (el.dataset.key) {
     const sel = state[el.dataset.key];
     if (el.checked) sel.push(el.value); else sel.splice(sel.indexOf(el.value), 1);
-  } else if (el.id === "age-lo" || el.id === "age-hi") {
+    if (el.dataset.key === "seg" && el.checked && el.value.startsWith("C_")) state.core = false; // 이 묶음은 기본 대상 밖에 있다
+  } else if (el.id === "core") state.core = el.checked;
+  else if (el.id === "age-lo" || el.id === "age-hi") {
     const lo = clamp($("age-lo").valueAsNumber, 18, 35, 18), hi = clamp($("age-hi").valueAsNumber, 18, 35, 35);
     state.age = [Math.min(lo, hi), Math.max(lo, hi)];
   } else if (el.name === "frugal") state.frugal = el.value;
-  else if (el.id === "size") state.size = clamp(el.valueAsNumber, 1, 50, DEFAULT.size);
   else if (el.id === "seed") state.seed = clamp(el.valueAsNumber, 1, 9999, DEFAULT.seed);
   else return;
-  syncControls();
   update();
 }
 
-// ── 결과 그리기 ────────────────────────────────────────────────────────────
 const CHARTS = [
   { key: "seg", title: "덕질 묶음", ko: segName },
   { key: "sex", title: "성별", ko: (v) => L.SEX[v] },
@@ -200,25 +394,17 @@ const CHARTS = [
   { key: "metro", title: "지역", order: METROS },
   { key: "tier", title: "직업 규모", order: TIERS },
 ];
-
 function renderDist() {
   $("dist").replaceChildren(...CHARTS.map((c) => {
     const order = c.order || [...new Set(pool.map((p) => p[c.key]))].sort();
     const counts = new Map(order.map((v) => [v, 0]));
     for (const p of matched) counts.set(p[c.key], counts.get(p[c.key]) + 1);
     const max = Math.max(1, ...counts.values());
-    return h("div", { class: "chart" }, h("h3", { text: c.title }),
-      h("dl", { class: "bars" }, order.flatMap((v) => {
-        const n = counts.get(v), name = c.ko ? c.ko(v) : v;
-        const share = matched.length ? Math.round((n / matched.length) * 100) : 0;
-        const bar = h("div", { class: "bar" });
-        bar.style.width = (n / max) * 100 + "%";
-        return [
-          h("dt", { class: n ? null : "zero", text: name }),
-          h("dd", { class: "track", title: `${name}: ${fmt(n)}명 (${share}%)` }, bar),
-          h("dd", { class: "val" + (n ? "" : " zero"), text: fmt(n) }),
-        ];
-      })));
+    return h("div", { class: "chart" }, h("h3", { text: c.title }), h("dl", { class: "bars" }, order.flatMap((v) => {
+      const n = counts.get(v), name = c.ko ? c.ko(v) : v, bar = h("div", { class: "bar-fill" });
+      bar.style.width = (n / max) * 100 + "%";
+      return [h("dt", { class: n ? null : "zero", text: name }), h("dd", { title: `${name}: ${fmt(n)}명 (${matched.length ? Math.round((n / matched.length) * 100) : 0}%)` }, n ? bar : null), h("dd", { class: "val" + (n ? "" : " zero"), text: fmt(n) })];
+    })));
   }));
 }
 
@@ -229,52 +415,14 @@ function jobKo(p, withTier) {
   if (p.exec) parts.push("경영");
   return parts.join(" · ") + (p.left_job ? " (현재 퇴사 상태)" : "");
 }
-const regionText = (p) => `${L.REGION[p.region] || p.region} · ${p.metro}`;
+const regionText = (p) => `${regionKo(p)} · ${p.metro}`;
 const rosterRow = (p, i) => ({
   "좌석": String(i + 1).padStart(2, "0"), "이름": p.name, "이름(한글 독음)": p.yomi || "", "성별": L.SEX[p.sex], "나이": String(p.age), "지역": regionText(p),
-  "직업": jobKo(p), "규모": p.tier, "덕질 묶음": segName(p.seg), "지출": p.frugal ? "보수형" : "", "외향성": L.LEVEL[p.e],
+  "직업": jobKo(p), "규모": p.tier, "덕질 묶음": segName(p.seg), "지출": p.frugal ? "신중" : "", "외향성": L.LEVEL[p.e],
   "가치관 태그": p.aspects.map((a) => L.ASPECT[a] || a).join(", "), "취미(원문)": p.hobbies, "한 줄 소개(원문)": p.persona,
 });
 
-function renderRoster() {
-  const body = $("roster").tBodies[0];
-  if (!drawn.length) {
-    body.replaceChildren(h("tr", {}, h("td", { class: "empty", colspan: 10, text: "조건에 맞는 사람이 없습니다. 왼쪽 조건을 줄여 보세요." })));
-    return;
-  }
-  body.replaceChildren(...drawn.map((p, i) => {
-    const r = rosterRow(p, i);
-    return h("tr", { onclick: () => openPersona(p) },
-      h("td", { class: "seat", text: r["좌석"] }),
-      h("td", {}, h("button", { type: "button", class: "who", "aria-label": `${p.name} ${p.yomi || ""} 페르소나 보기` }, nameNodes(p))),
-      h("td", { text: r["성별"] }), h("td", { class: "num", text: r["나이"] }), h("td", { text: r["지역"] }),
-      h("td", { title: p.job, text: r["직업"] }), h("td", { text: p.tier }), h("td", { text: r["덕질 묶음"] }),
-      h("td", {}, p.frugal && h("span", { class: "pill on", text: "보수형" })), h("td", { text: r["외향성"] }));
-  }));
-}
-
-// ── 페르소나 탭: 한 사람의 정보만 따로 본다 ──────────────────────────────────────
-let personId = null;
-
-/** 명단에서 사람을 누르면 페르소나 탭으로 넘어간다 */
-function openPersona(p) {
-  personId = p.uuid;
-  $("pv-source").value = "now";
-  showView("persona");
-}
-
-function renderPersona() {
-  const src = fillSources($("pv-source"));
-  const p = src.people.find((x) => x.uuid === personId) || src.people[0];
-  personId = p ? p.uuid : null;
-  $("pv-people").replaceChildren(...(src.people.length ? src.people.map((x) =>
-    h("button", { type: "button", class: "pick" + (x === p ? " on" : ""), onclick: () => { personId = x.uuid; renderPersona(); } },
-      nameNodes(x, "pick-name"), h("span", { class: "hint", text: personLine(x) })))
-    : [h("p", { class: "hint", text: "명단이 비어 있습니다. '패널 꾸리기'에서 사람을 뽑거나 그룹을 저장하세요." })]));
-  $("pv-empty").hidden = !!p;
-  renderDetail(p);
-}
-
+// ── 사람 자세히 (옆 창) ─────────────────────────────────────────────────────────
 const SVG_NS = "http://www.w3.org/2000/svg";
 function svg(tag, attrs, ...kids) {
   const el = document.createElementNS(SVG_NS, tag);
@@ -321,256 +469,196 @@ const TIPS = {
 function interviewTips(p) {
   return Object.entries(TIPS).map(([k, [name, low, high]]) => ({ name, level: p[k], d: LEVELS.indexOf(p[k]) - 2, low, high }))
     .filter((t) => t.d).sort((x, y) => Math.abs(y.d) - Math.abs(x.d))
-    .map((t) => h("li", {}, h("span", { class: "tip-k", text: `${t.name} ${L.LEVEL[t.level]}` }), h("span", { text: t.d < 0 ? t.low : t.high })));
+    .map((t) => h("li", {}, h("b", { text: `${t.name} ${L.LEVEL[t.level]}` }), h("span", { text: t.d < 0 ? t.low : t.high })));
 }
 
-function renderDetail(p) {
-  if (!p) return $("detail").replaceChildren();
-  const tr = translations.get(p.uuid), ko = !!tr && showTr;
-  const mode = ko ? "(번역)" : "(원문)";
-  const tips = interviewTips(p);
-  const original = (key) => (ko && tr[key] ? h("span", { text: tr[key] }) : h("span", { lang: "ja", text: p[key] }));
-  $("detail").replaceChildren(
-    h("div", { class: "detail-head" },
-      h("span", { class: "name-block" }, nameNodes(p, "detail-name")),
-      h("span", { class: "detail-meta", text: [L.SEX[p.sex], p.age + "세", regionText(p), L.MARITAL[p.marital] || p.marital, L.EDU[p.edu] || p.edu].join(" · ") }),
-      tr ? h("button", { type: "button", class: "btn small", id: "translate", "aria-pressed": String(ko), onclick: () => { showTr = !showTr; renderPersona(); },
-        text: ko ? "원문 보기" : "번역 보기" })
-        : sample && h("button", { type: "button", class: "btn small", id: "translate", disabled: !!translating, onclick: () => translate(p),
-          text: translating === p.uuid ? "번역하는 중…" : "원문을 한국어로 번역" }),
-      h("button", { type: "button", class: "btn small", text: "이 사람과 1:1 인터뷰", onclick: () => { showView("interview"); openInterview(newInterview(p)); } }),
-      h("span", { class: "hint", role: "status", text: trNote.uuid === p.uuid ? trNote.text : "" })),
-    h("div", { class: "persona-top" },
-      h("dl", {},
-        h("dt", { text: "직업" }), h("dd", { title: p.job, text: jobKo(p, true) }),
-        h("dt", { text: "덕질" }), h("dd", { class: "tags" }, h("span", { class: "pill", text: segName(p.seg) }), p.flags.map((f) => h("span", { class: "pill", text: L.FLAG[f] }))),
-        h("dt", { text: "인지 단계" }), h("dd", {}, awareField(p)),
-        h("dt", { text: "가치관·생활" }), h("dd", { class: "tags" }, p.frugal && h("span", { class: "pill on", text: "지출 보수형" }),
-          p.aspects.length ? p.aspects.map((a) => h("span", { class: "pill", text: L.ASPECT[a] || a })) : "태그 없음"),
-      h("dt", { text: "덕질 관련 서술 " + mode }), h("dd", {}, !p.fandom.length
-        ? h("span", { class: "hint", text: "가치관 태그에 '최애 활동'만 있고, 서술문에는 구체적인 내용이 없습니다." })
-        : ko && tr.fandom ? h("span", { text: tr.fandom }) : h("ul", { class: "fandom", lang: "ja" }, p.fandom.map((s) => h("li", { text: s })))),
-      h("dt", { text: "취미 " + mode }), h("dd", {}, original("hobbies")),
-      h("dt", { text: "한 줄 소개 " + mode }), h("dd", {}, original("persona")),
-      h("dt", { text: "돈에 대한 서술 " + mode }), h("dd", {}, original("finance"), h("div", { class: "hint", text: "회사 예산 이야기가 섞여 있을 수 있습니다." }))),
-      h("aside", { class: "radar-wrap" },
-        h("figure", {}, h("figcaption", { text: "성격" }), radar(p)),
-        h("div", { class: "tips" },
-          h("h3", {}, "1:1 인터뷰 진행 요령 ", h("span", { class: "hint", text: "성격 수준에 따른 일반 요령" })),
-          h("ul", {}, tips.length ? tips : h("li", {}, h("span", { text: "두드러진 항목이 없습니다. 가벼운 덕질 이야기 → 구체적인 경험 → 거슬리는 점 순서로 진행하세요." })))))));
+/** 어느 화면에서든 이름을 누르면 열린다. back: 목록에서 들어왔을 때 돌아갈 곳 */
+function openPerson(p, back) {
+  openSheet(nameNodes(p), () => {
+    const tr = translations.get(p.uuid), ko = !!tr && showTr, tips = interviewTips(p);
+    const own = (key, text) => (ko && tr[key] ? h("p", { text: tr[key] }) : h("p", { lang: "ja", text }));
+    const fact = (k, ...v) => [h("dt", { text: k }), h("dd", {}, ...v)];
+    const picking = flow.step === "people" && flow.mode === "1on1";
+    return [
+      back && btn("참가자 목록으로", back, "", { style: "align-self:flex-start" }),
+      h("section", { class: "sec" },
+        h("div", { class: "face-line" }, face(p, "big"), h("p", { class: "caption", text: "AI가 만든 가상 얼굴이에요. 실제 사람이 아니에요." })),
+        h("div", { class: "pills" }, p.flags.map((f) => h("span", { class: "pill", text: L.FLAG[f] })), p.frugal && h("span", { class: "pill care", text: "돈에 신중" })),
+        h("div", { class: "actions" }, picking && btn("이 사람과 이야기하기", () => choose(p), "primary"),
+          tr ? btn(ko ? "일본어 원문 보기" : "한국어 번역 보기", () => { showTr = !showTr; refreshSheet(); })
+            : sample && btn(translating === p.uuid ? "번역하는 중…" : "아래 글을 한국어로 · Claude 1회", () => translate(p), picking ? "" : "primary", { disabled: !!translating })),
+        trNote.uuid === p.uuid && trNote.text && h("p", { class: "caption", role: "status", text: trNote.text }),
+        h("h3", { text: "덕질" }),
+        p.fandom.length ? own("fandom", p.fandom.join("\n")) : h("p", { class: "caption", text: "가치관 태그에 '최애 활동'만 있고, 글에는 구체적인 내용이 없어요." }),
+        ...(hobbyRest(p) ? [h("h3", { text: "그 밖의 취미" }), own("hobbies", hobbyRest(p))] : [])),
+      h("section", { class: "sec" }, h("h3", { text: "생활" }), own("persona", p.persona),
+        h("dl", { class: "facts" }, fact("나이·지역", `${personLine(p)} (${p.metro})`), fact("직업", jobKo(p, true)), fact("가족·학력", `${L.MARITAL[p.marital] || p.marital} · ${L.EDU[p.edu] || p.edu}`),
+          fact("가치관", p.aspects.length ? p.aspects.map((a) => L.ASPECT[a] || a).join(", ") : "태그 없음"), fact(`${PRESET.subject}를 아는 정도`, awareField(p)))),
+      h("section", { class: "sec" }, h("h3", { text: "성격" }), radar(p), h("h3", { text: "이렇게 물으면 좋아요" }),
+        h("ul", { class: "tips" }, tips.length ? tips : h("li", {}, h("span", { text: "두드러진 항목이 없어요. 가벼운 덕질 이야기에서 구체적인 경험, 아쉬운 점 순서로 물어보세요." })))),
+      h("details", { class: "group" }, h("summary", { text: "돈에 대한 글" }), h("div", { class: "group-body" }, own("finance", p.finance), h("p", { class: "caption", text: "회사 예산 이야기가 섞여 있을 수 있어요." }))),
+    ];
+  });
 }
 
-function renderBadges() {
-  for (const d of document.querySelectorAll("details.group")) {
-    const fields = FIELDS.filter((f) => f.group === d.dataset.group);
-    const n = fields.reduce((sum, f) => sum + (f.key ? state[f.key].length
-      : f.type === "age" ? +(state.age[0] !== 18 || state.age[1] !== 35)
-      : +(state.frugal !== "all")), 0);
-    const badge = d.querySelector(".badge");
-    badge.hidden = !n;
-    badge.textContent = n;
-  }
-}
-
-function update() {
-  matched = pool.filter((p) => matches(p, state));
-  drawn = draw(matched, state.size, state.seed);
-
-  $("n-match").textContent = fmt(matched.length);
-  $("n-women").textContent = fmt(matched.filter((p) => p.sex === "女").length);
-  $("n-frugal").textContent = fmt(matched.filter((p) => p.frugal).length);
-  const parts = describe(state);
-  $("active").replaceChildren(...(parts.length ? ["조건: ", ...parts.flatMap((t, i) => [i ? " / " : "", h("b", { text: t })])] : ["조건 없음 (전체)"]));
-  renderBadges();
-  renderDist();
-  renderRoster();
-  renderPersona();
-
-  const frugal = drawn.filter((p) => p.frugal).length;
-  const note = $("draw-note");
-  const short = drawn.length < state.size ? `조건에 맞는 사람이 ${drawn.length}명뿐이라 ${drawn.length}명만 뽑았습니다. ` : "";
-  note.classList.toggle("warn", drawn.length >= 4 && frugal === 0);
-  note.textContent = drawn.length >= 4 && frugal === 0
-    ? short + "이 그룹에는 지출 보수형이 한 명도 없습니다. 모두가 쉽게 지갑을 여는 그룹이 되어 반발 의견이 나오지 않을 수 있습니다. 뽑기 번호를 바꾸거나 조건을 넓혀 최소 1명(6명 이상이면 15~20%)을 넣는 것을 권장합니다."
-    : short + (drawn.length ? `지출 보수형 ${frugal}명 / ${drawn.length}명` : "");
-  renderSaveState();
-}
-
-// ── 원문 번역 (Claude 호출: 버튼을 눌렀을 때만, 화면을 연 사람의 사용량으로) ─────────────
+// ── 원문 번역 (버튼을 눌렀을 때만, 화면을 연 사람의 사용량으로) ─────────────────────────
 const TR_KEYS = ["fandom", "hobbies", "persona", "finance"];
-const trSource = (p, k) => (k === "fandom" ? p.fandom.join(" ") : p[k]);
+/** 덕질 문장은 취미 글에서 뽑은 것이 많다. 같은 문장이 두 번 보이지 않게 취미에서는 뺀다. */
+const hobbyRest = (p) => p.fandom.reduce((t, s) => t.replace(s, ""), p.hobbies || "").trim();
+const trSource = (p, k) => (k === "fandom" ? p.fandom.join(" ") : k === "hobbies" ? hobbyRest(p) : p[k]);
 const TR_PROMPT = `아래 JSON 의 일본어 글을 자연스러운 한국어로 번역해 주세요.
 - 뜻을 더하거나 빼지 않습니다. 사람 이름은 원문 표기(한자·가나) 그대로 둡니다.
 - 받은 것과 같은 키를 가진 JSON 객체 하나만 답합니다. 다른 말은 쓰지 않습니다.
 
 `;
-
 async function translate(p) {
   if (!sample || translating) return;
   translating = p.uuid;
   trNote = { uuid: p.uuid, text: "" };
-  renderPersona();
+  refreshSheet();
   try {
     const keys = TR_KEYS.filter((k) => trSource(p, k));
-    const out = await sample.json(TR_PROMPT + JSON.stringify(Object.fromEntries(keys.map((k) => [k, trSource(p, k)]))),
-      { model: "claude-sonnet-5-5", modelTier: "default", effort: "low" });
+    const out = await sample.json(TR_PROMPT + JSON.stringify(Object.fromEntries(keys.map((k) => [k, trSource(p, k)]))), { model: "claude-sonnet-5-5", modelTier: "default", effort: "low" });
     if (!out || !keys.every((k) => typeof out[k] === "string" && out[k].trim())) throw { code: "invalid_json" };
     translations.set(p.uuid, Object.fromEntries(keys.map((k) => [k, out[k]])));
     showTr = true;
-  } catch (e) {
-    const code = e && e.code;
-    if (["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed"].includes(code)) {
-      sample = null;
-      trNote.text = "이 화면에서는 번역을 쓸 수 없습니다.";
-    } else if (code === "rate_limited") trNote.text = "Claude 사용량 제한에 걸렸습니다. 잠시 뒤 다시 눌러 주세요.";
-    else if (code === "session_expired") trNote.text = "로그인이 만료됐습니다. 다시 로그인한 뒤 눌러 주세요.";
-    else if (code !== "cancelled") trNote.text = "번역하지 못했습니다. 다시 눌러 주세요.";
-  }
+    if (db) db.doc("tr/" + p.uuid).set(translations.get(p.uuid)).catch(() => {}); // 저장에 실패해도 이 화면에서는 보인다
+  } catch (e) { trNote.text = errorText(e); }
   translating = null;
-  renderPersona();
+  refreshSheet();
 }
 
-// ── 그룹 저장 (아티팩트 저장소) ─────────────────────────────────────────────
+// ── 명단 저장 ─────────────────────────────────────────────────────────────────
 function renderSaveState(message) {
-  $("save").disabled = !db || saving || !drawn.length;
+  $("save").disabled = !db || saving;
   if (message != null) $("save-note").textContent = message;
+}
+
+/** 한 번 더 눌러야 지운다 */
+function deleteButton(act) {
+  const del = btn("삭제", async () => {
+    if (del.dataset.armed) { del.disabled = true; try { await act(); } catch (e) { del.disabled = false; toast("삭제하지 못했어요. 잠시 뒤 다시 눌러 주세요."); } return; }
+    del.dataset.armed = "1";
+    del.textContent = "정말 삭제";
+    setTimeout(() => { delete del.dataset.armed; del.textContent = "삭제"; }, 4000);
+  });
+  return del;
 }
 
 function renderGroups() {
   $("group-list").replaceChildren(...groups.map((g) => {
-    const del = h("button", { type: "button", class: "btn small", text: "삭제" });
-    del.addEventListener("click", async () => {
-      if (del.dataset.armed) {
-        del.disabled = true;
-        try { await db.doc("groups/" + g.id).delete(); renderSaveState(`'${g.name}' 그룹을 삭제했습니다.`); }
-        catch (e) { del.disabled = false; renderSaveState("삭제하지 못했습니다. 잠시 뒤 다시 눌러 주세요."); }
-      } else {
-        del.dataset.armed = "1";
-        del.textContent = "정말 삭제";
-        setTimeout(() => { delete del.dataset.armed; del.textContent = "삭제"; }, 4000);
-      }
-    });
-    const members = Array.isArray(g.members) ? g.members : [];
-    const conds = g.filter ? describe({ ...DEFAULT, ...g.filter }) : [];
-    return h("li", { class: "group-item" },
-      h("div", { class: "group-name", text: String(g.name || "(이름 없음)") }),
-      h("div", { class: "group-actions" }, h("button", { type: "button", class: "btn small", text: "불러오기", onclick: () => loadGroup(g) }), del),
-      h("div", { class: "group-meta", text: `${members.length}명 · ${stamp(g.created)} · 뽑기 번호 ${g.seed} · ${conds.length ? conds.join(" / ") : "조건 없음"}` }),
-      h("div", { class: "group-meta", lang: "ja", text: members.map((m) => `${m.name}(${m.age})`).join("、") }));
+    const members = Array.isArray(g.members) ? g.members : [], conds = g.filter ? describe({ ...DEFAULT, core: false, ...g.filter }) : [];
+    return h("li", {}, h("button", { type: "button", class: "row", onclick: () => loadGroup(g) }, h("span", { class: "row-text" }, h("span", { class: "nm", text: String(g.name || "(이름 없음)") }),
+      h("span", { class: "row-meta", text: [`${members.length}명`, ...conds, stamp(g.created)].join(" · ") }))), deleteButton(() => db.doc("groups/" + g.id).delete()));
   }));
 }
 
 function loadGroup(g) {
   const { noMismatch, ...filter } = g.filter || {}; // 예전 버전이 저장한 '품질' 조건은 버린다
-  state = { ...structuredClone(DEFAULT), ...structuredClone(filter), seed: g.seed || 1, size: (g.uuids || []).length || DEFAULT.size };
-  syncControls();
-  update();
+  // 예전 명단은 기본 대상 조건이 없던 때 뽑은 것이라 core 를 끈다
+  state = { ...structuredClone(DEFAULT), core: false, ...structuredClone(filter), seed: g.seed || 1, size: (g.uuids || []).length || DEFAULT.size };
+  flow.off = [];
+  update(g.uuids);
   const same = drawn.length === (g.uuids || []).length && drawn.every((p, i) => p.uuid === g.uuids[i]);
-  renderSaveState(same ? `'${g.name}' 그룹의 조건과 명단을 불러왔습니다.` : `'${g.name}' 그룹의 조건을 불러왔지만, 풀이 바뀌어 명단이 저장 당시와 다릅니다.`);
-  $("draw").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("more").close();
+  toast(same ? `'${g.name}' 명단을 불러왔어요.` : `'${g.name}'의 조건을 불러왔어요. 자료가 바뀌어 사람은 저장할 때와 달라요.`);
 }
 
 async function saveGroup() {
   const name = $("group-name").value.trim();
-  if (!name) return renderSaveState("그룹 이름을 입력해 주세요.");
-  if (!groupsLoaded) return renderSaveState("저장된 그룹 목록을 아직 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
-  if (groups.some((g) => g.name === name)) return renderSaveState(`'${name}' 이름의 그룹이 이미 있습니다. 다른 이름을 써 주세요.`);
-  const { size, seed, pick, ...filter } = state;
+  if (!name) return renderSaveState("명단 이름을 적어 주세요.");
+  if (!drawn.length) return renderSaveState("뽑힌 사람이 없어요. 조건을 줄여 주세요.");
+  if (!groupsLoaded) return renderSaveState("저장된 명단을 아직 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.");
+  if (groups.some((g) => g.name === name)) return renderSaveState(`'${name}' 이름이 이미 있어요. 다른 이름을 써 주세요.`);
+  const { size, seed, list, ...filter } = state;
   saving = true;
-  renderSaveState("저장하는 중입니다.");
+  renderSaveState("저장하는 중이에요.");
   try {
     await db.collection("groups").add({
-      name, created: new Date().toISOString(), pool: "fan_pool_18_35", filter: structuredClone(filter), seed,
-      uuids: drawn.map((p) => p.uuid),
+      name, created: new Date().toISOString(), pool: PRESET.poolId, filter: structuredClone(filter), seed, uuids: drawn.map((p) => p.uuid),
       members: drawn.map((p) => ({ uuid: p.uuid, name: p.name, sex: p.sex, age: p.age, region: p.region, job: p.job, seg: p.seg, frugal: p.frugal })),
     });
     $("group-name").value = "";
     saving = false;
-    renderSaveState(`'${name}' 그룹을 저장했습니다 (${drawn.length}명). 이제 '페르소나' 탭에서 한 명씩 살펴보거나, '1:1 인터뷰'·'FGD' 탭의 명단에서 이 그룹을 골라 시작하세요.`);
+    renderSaveState(`'${name}' 명단을 저장했어요 (${drawn.length}명).`);
   } catch (e) {
     saving = false;
-    renderSaveState(e && e.code === "invalid_argument" ? "이 화면에서는 저장 권한이 없습니다." : "저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
+    renderSaveState(e && e.code === "invalid_argument" ? "이 화면에서는 저장할 권한이 없어요." : "저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.");
   }
 }
 
 async function connectDb() {
   db = (await window.claude?.use?.("db")) || null;
-  if (!db) return renderSaveState("이 화면에서는 저장 기능을 쓸 수 없습니다. claude.ai에 로그인한 상태로 열어 주세요.");
-  renderSaveState("저장된 그룹을 불러오는 중입니다.");
-  const timer = setTimeout(() => { if (!groupsLoaded) renderSaveState("저장된 그룹을 아직 불러오지 못했습니다. 연결되면 자동으로 표시됩니다."); }, 10000);
+  if (!db) { cardsLoaded = true; refresh(); return renderSaveState("이 화면에서는 저장할 수 없어요. claude.ai에 로그인한 상태로 열어 주세요."); }
+  renderSaveState("");
   db.collection("groups").orderBy("created", "desc").onSnapshot((snap) => {
     groups = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
-    if (!snap.metadata.fromCache) {
-      clearTimeout(timer);
-      if (!groupsLoaded) renderSaveState(groups.length ? `저장된 그룹 ${groups.length}개` : "아직 저장된 그룹이 없습니다.");
-      groupsLoaded = true;
-    }
+    if (!snap.metadata.fromCache) groupsLoaded = true;
     renderGroups();
-    renderPersona();
-    refreshTalk();
-  }, () => { clearTimeout(timer); db = null; renderSaveState("저장소 연결이 끊겼습니다. 화면을 다시 열어 주세요."); });
-}
-
-// ── 탭: 패널 꾸리기 / 1:1 인터뷰 / FGD ─────────────────────────────────────────
-const VIEWS = ["panel", "persona", "cards", "interview", "fgd"];
-function showView(v) {
-  view = VIEWS.includes(v) ? v : "panel";
-  for (const name of VIEWS) {
-    $("view-" + name).hidden = name !== view;
-    $("tab-" + name).setAttribute("aria-selected", String(name === view));
-  }
-  if (view === "persona") renderPersona();
-  if (view === "cards") renderCards();
-  refreshTalk();
+  }, () => { groupsLoaded = false; renderSaveState("저장된 명단을 불러오지 못했어요. 화면을 다시 열어 주세요."); });
+  // ponytail: 번역한 사람 것을 모두 받는다(한 명에 2KB쯤). 수백 명을 넘으면 사람 창을 열 때 한 건씩 읽는다.
+  db.collection("tr").onSnapshot((snap) => { for (const d of snap.docs) translations.set(d.id, d.data()); }, () => {});
+  watchSessions();
+  watchCards();
+  refresh();
 }
 
 // ── 시작 ────────────────────────────────────────────────────────────────────
 async function start(saved) {
-  if (saved && saved.state) { const { noMismatch, ...s } = saved.state; state = { ...structuredClone(DEFAULT), ...s }; }
   try {
     const res = await fetch("pool.json");
     if (!res.ok) throw new Error(res.status);
     pool = await res.json();
   } catch (e) {
-    $("loading").textContent = "팬 풀 데이터를 불러오지 못했습니다. 화면을 새로 고쳐 주세요.";
+    $("loading").textContent = "자료를 불러오지 못했어요. 화면을 새로 고쳐 주세요.";
     return;
   }
-  $("n-total").textContent = fmt(pool.length);
+  byId = new Map(pool.map((p) => [p.uuid, p]));
+  if (saved && saved.state) state = { ...structuredClone(DEFAULT), ...saved.state };
+  if (saved && saved.flow) flow = { ...blankFlow(null), ...saved.flow };
+  buildQuick();
   buildControls();
-  syncControls();
-  if (saved && saved.groupName) $("group-name").value = saved.groupName;
-  for (const id of ["summary", "dist-wrap", "draw", "groups"]) $(id).hidden = false;
+  update(state.list);
   $("loading").hidden = true;
-  update();
 
+  $("home-link").addEventListener("click", () => go("home"));
+  $("go-one").addEventListener("click", () => begin("1on1"));
+  $("go-group").addEventListener("click", () => begin("fgd"));
+  $("resume-all").addEventListener("click", () => openSheet("지난 대화", () => [h("ul", { class: "rows" }, sessionList().map(sessionRow))]));
+  $("pp-size").addEventListener("change", (e) => { state.size = +e.target.value; update(); });
+  $("reroll").addEventListener("click", () => { state.seed = state.seed >= 9999 ? 1 : state.seed + 1; flow.off = []; update(); });
+  $("more-open").addEventListener("click", () => { syncControls(); $("more").showModal(); });
   $("controls").addEventListener("change", (e) => readControl(e.target));
-  for (const id of ["size", "seed"]) $(id).addEventListener("change", (e) => readControl(e.target));
-  $("reroll").addEventListener("click", () => { state.seed = state.seed >= 9999 ? 1 : state.seed + 1; syncControls(); update(); });
   $("reset").addEventListener("click", () => {
     state = { ...structuredClone(DEFAULT), size: state.size, seed: state.seed };
-    for (const q of document.querySelectorAll('#controls input[type="search"]')) { q.value = ""; q.dispatchEvent(new Event("input")); }
-    syncControls();
+    for (const q of $("controls").querySelectorAll('input[type="search"]')) { q.value = ""; q.dispatchEvent(new Event("input")); }
     update();
   });
   $("save").addEventListener("click", saveGroup);
-  addEventListener("claude:export", (e) => e.detail.setRows("#roster", drawn.map(rosterRow)));
-  for (const name of VIEWS) $("tab-" + name).addEventListener("click", () => showView(name));
-  $("pv-source").addEventListener("change", () => { personId = null; renderPersona(); });
-  startTalk();
-  startCards();
-  if (saved && saved.card) { // 쓰던 카드를 되돌린다 (새 버전이 올라와 화면이 다시 열렸을 때)
-    Object.assign(edit, { id: saved.card.id || null, image: saved.card.image || null });
-    $("cd-title").value = saved.card.title || ""; $("cd-body").value = saved.card.body || ""; $("cd-known").value = String(saved.card.known || 0);
+  $("pp-next").addEventListener("click", () => {
+    if (talk.ctl) return toast("지금 답을 받고 있어요. 다 받은 뒤에 눌러 주세요.");
+    dropSession();
+    flow.keep = null;
+    go("ask");
+  });
+  for (const d of document.querySelectorAll("dialog.sheet")) {
+    d.addEventListener("click", (e) => { if (e.target === d) d.close(); }); // 창 바깥(어두운 곳)을 누르면 닫힌다
+    for (const b of d.querySelectorAll("[data-close]")) b.addEventListener("click", () => d.close());
   }
-  showView(saved && saved.view);
-  window.claude?.hot?.snapshot?.(() => ({ state, groupName: $("group-name").value, view,
-    card: { id: edit.id, image: edit.image, title: $("cd-title").value, body: $("cd-body").value, known: +$("cd-known").value } }));
-  connectDb().then(() => { if (db) { watchSessions(); watchCards(); } });
-  window.claude?.use?.("downloads").then((d) => { downloads = d || null; refreshTalk(); });
-  window.claude?.use?.("sample").then((fn) => {
+  for (const b of $("menu").children) b.addEventListener("click", () => $("menu").hidePopover());
+  addEventListener("claude:export", (e) => e.detail.setRows("#roster", drawn.map(rosterRow)));
+
+  startTalk();
+  startCards(saved && saved.card);
+  if (saved && saved.input) $("tk-input").value = saved.input;
+  go(flow.step);
+  window.claude?.hot?.snapshot?.(() => ({ state, flow: { ...flow, session: flow.session && plainSession(flow.session) }, input: $("tk-input").value, card: cardDraft() }));
+  connectDb();
+  window.claude?.use?.("downloads").then((d) => { downloads = d || null; refresh(); });
+  const claudeFn = window.claude?.use ? window.claude.use("sample") : Promise.resolve(null);
+  claudeFn.then((fn) => {
     sample = fn || null;
-    renderPersona();
-    refreshTalk();
+    refresh();
     if (sample) sample.limits().then((l) => { imgLimits = (l && l.images) || null; renderCards(); }, () => {});
   });
 }

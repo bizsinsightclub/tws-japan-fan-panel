@@ -1,5 +1,5 @@
 // 인터뷰·FGD 기록을 Word 문서(.docx)로 만든다. 외부 라이브러리 없이 XML 을 직접 쓰고 zip 으로 묶는다.
-// 쓰는 법: makeDocx([{ s: "Title", text: "…" }, { s: "Ja", text: "…" }, { table: [["직업", [{ text: "…" }]]] }]) → Uint8Array
+// 쓰는 법: makeDocx([{ s: "Title", text: "…" }, { text: "…", ja: true }, { table: [["직업", [{ text: "…" }]]] }]) → Uint8Array
 // 그림: { image: { key, bytes(JPEG Uint8Array), w, h(픽셀) }, alt } — JPEG 만 받는다(Word 가 WebP 를 못 읽는 판이 있어 호출하는 쪽에서 바꿔 온다).
 // 서체는 이름만 지정한다(Pretendard). 문서를 여는 PC 에 그 서체가 없으면 Word 가 다른 서체로 바꿔 보여 준다.
 "use strict";
@@ -56,7 +56,6 @@
     ["Name", { size: 13, b: true, line: 1.3, before: 12, after: 2, keep: true }],
     ["Who", { size: 9.5, b: true, line: 1.3, before: 10, after: 2, keep: true }],
     ["Ask", { size: 10.5, line: 1.6, before: 12, after: 2, fill: TINT, pad: true }],
-    ["Ja", { size: 10.5, line: 1.7, after: 2 }],
     ["Ko", { size: 9.5, color: MUTED, line: 1.5, after: 4 }],
     ["Label", { size: 9, color: MUTED, line: 1.35, after: 0 }],
     ["Cell", { size: 10, line: 1.6, after: 0 }],

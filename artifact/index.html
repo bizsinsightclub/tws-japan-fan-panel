@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TWS 일본 팬 패널</title>
-<meta name="claude:search" content="일본 팬 가상 패널을 꾸리는 리서치 도구. 18~35세 아이돌·K-POP·최애 활동 언급자 2,982명을 성별·나이·지역·직업·덕질 유형·성격으로 좁히고, 번호로 뽑아 그룹으로 저장한 뒤, 그 사람들과 1:1 인터뷰나 FGD(좌담회)를 진행한다. 대화 중에 보여 줄 자극물 카드(글과 이미지)를 직접 써 두고, 사람마다 인지 단계를 정할 수 있다. 탭 다섯 개: 패널 꾸리기, 페르소나, 자극물 카드, 1:1 인터뷰, FGD. '사용법 안내'를 누르면 화면의 각 부분을 하나씩 밝혀 가며 쓰는 법을 설명한다. 검은 바탕에 둥근 카드, 라벤더와 노랑 포인트의 대시보드. 패널 스크리너, 가상 좌담회, 리크루팅 보드.">
+<meta name="claude:search" content="가상의 일본 팬과 1:1 인터뷰나 좌담회를 하는 리서치 도구. 홈에서 1:1 또는 좌담회를 고르면 사람 고르기, 질문 정하기, 대화, 정리의 네 단계를 한 화면씩 지나간다. 대화는 한국어로 보이고 일본어 원문으로 바꿔 볼 수 있으며, 자료 카드를 질문에 붙여 보여 주고, 끝나면 요점을 정리해 Word 문서로 받는다. 검은 바탕에 라벤더 포인트. 가상 패널, 포커스 그룹, FGD, 심층 인터뷰.">
 <meta name="color-scheme" content="dark">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://unpkg.com/pretendard-jp@1.3.9/dist/web/variable/pretendardvariable-jp-dynamic-subset.css">
@@ -13,250 +13,173 @@
 <body>
 
 <claude-header class="top">
-  <div class="brand">
-    <span class="brand-name">TWS 일본 팬 패널</span>
-  </div>
-  <nav class="tabs" role="tablist" aria-label="단계">
-    <button type="button" role="tab" id="tab-panel" aria-selected="true" aria-controls="view-panel">패널 꾸리기</button>
-    <button type="button" role="tab" id="tab-persona" aria-selected="false" aria-controls="view-persona">페르소나</button>
-    <button type="button" role="tab" id="tab-cards" aria-selected="false" aria-controls="view-cards">자극물 카드</button>
-    <button type="button" role="tab" id="tab-interview" aria-selected="false" aria-controls="view-interview">1:1 인터뷰</button>
-    <button type="button" role="tab" id="tab-fgd" aria-selected="false" aria-controls="view-fgd">FGD</button>
-  </nav>
-  <div class="top-tools">
-    <button type="button" id="settings-open" class="btn small">설정</button>
-    <button type="button" id="tour-open" class="btn small">사용법 안내</button>
-  </div>
+  <button type="button" id="home-link" class="brand" aria-label="TWS 일본 팬 패널, 홈으로">TWS 일본 팬 패널</button>
+  <nav id="steps" class="steps" aria-label="진행 단계"></nav>
+  <button type="button" id="menu-open" class="btn" popovertarget="menu">도움말</button>
 </claude-header>
+<div id="menu" class="menu" popover>
+  <button type="button" id="tour-open">이 화면 사용법</button>
+  <button type="button" id="cards-open">자료 카드 쓰기</button>
+  <button type="button" id="settings-open">참가자 지침 보기</button>
+</div>
 
-<div class="shell" id="view-panel" role="tabpanel" aria-labelledby="tab-panel">
-  <aside class="panel" aria-label="컨트롤패널">
-    <div class="panel-head">
-      <h2>컨트롤패널</h2>
-      <button type="button" id="reset" class="btn ghost">조건 초기화</button>
+<main>
+  <p id="loading" class="lead" role="status">사람들을 불러오는 중이에요.</p>
+
+  <section id="view-home" class="view" hidden>
+    <h1>일본 팬에게 물어보세요</h1>
+    <p class="lead">일본 인구 통계에 맞춰 만든 가상의 팬이에요(얼굴도 AI가 만든 사진). 반응과 말투를 미리 살피는 용도이고, 구매율 같은 수치의 근거로는 쓰지 않아요.</p>
+    <div class="choices">
+      <button type="button" id="go-one" class="choice">
+        <svg viewBox="0 0 240 120" aria-hidden="true"><circle class="f1" cx="72" cy="50" r="18"/><path class="f1" d="M36 120a36 36 0 0 1 72 0z"/><rect class="f2" x="124" y="22" width="84" height="44" rx="22"/><path class="f2" d="M130 52l-10 22 26-10z"/><rect class="f3" x="144" y="38" width="44" height="6" rx="3"/><rect class="f3" x="144" y="48" width="28" height="6" rx="3"/></svg>
+        <b>한 사람과 깊게 이야기하기</b><span>1:1 인터뷰. 묻고 답을 듣고, 이유를 더 물어요.</span>
+      </button>
+      <button type="button" id="go-group" class="choice">
+        <svg viewBox="0 0 240 120" aria-hidden="true"><circle class="f4" cx="50" cy="62" r="14"/><path class="f4" d="M22 120a28 28 0 0 1 56 0z"/><circle class="f4" cx="190" cy="62" r="14"/><path class="f4" d="M162 120a28 28 0 0 1 56 0z"/><circle class="f1" cx="96" cy="50" r="16"/><path class="f1" d="M64 120a32 32 0 0 1 64 0z"/><circle class="f5" cx="146" cy="50" r="16"/><path class="f5" d="M114 120a32 32 0 0 1 64 0z"/><rect class="f2" x="92" y="4" width="52" height="24" rx="12"/><path class="f2" d="M104 24l-4 12 14-9z"/></svg>
+        <b>여러 명과 좌담회 열기</b><span>4~8명이 서로의 말을 들으며 이야기해요.</span>
+      </button>
     </div>
-    <p class="hint">비워 둔 항목은 전체로 봅니다. 값 옆의 숫자는 다른 조건과 상관없이 전체 풀에서 그 값에 해당하는 사람 수입니다.</p>
-    <div id="controls"></div>
-  </aside>
-
-  <main>
-    <p id="loading" class="notice" role="status">팬 풀을 불러오는 중입니다.</p>
-
-    <section id="summary" class="summary" hidden>
-      <div class="count">
-        <div class="count-num"><span id="n-match">0</span><span class="unit">명</span></div>
-        <div class="count-of">조건에 맞는 사람 · 전체 <span id="n-total">0</span>명 중</div>
-      </div>
-      <dl class="substats">
-        <div><dt>그중 여성</dt><dd id="n-women">0</dd></div>
-        <div><dt>그중 지출 보수형</dt><dd id="n-frugal">0</dd></div>
-      </dl>
-      <p id="active" class="active"></p>
+    <section id="resume" class="stack" hidden>
+      <h2>이어서 하기</h2>
+      <ul id="resume-list" class="rows"></ul>
+      <button type="button" id="resume-all" class="btn" hidden></button>
     </section>
+  </section>
 
-    <section id="dist-wrap" hidden>
-      <h2 class="sr-only">조건에 맞는 사람의 분포</h2>
-      <div id="dist" class="dist"></div>
-    </section>
+  <section id="view-people" class="view" hidden>
+    <h1>어떤 팬과 이야기할까요?</h1>
+    <div id="quick" class="quick"></div>
+    <div class="pp-line">
+      <p id="pp-count" role="status"></p>
+      <label id="pp-size-wrap" class="inline">인원 <select id="pp-size"></select></label>
+      <button type="button" id="reroll" class="btn">다시 뽑기</button>
+      <button type="button" id="more-open" class="btn">조건 더 보기</button>
+    </div>
+    <div id="pp-open" class="notice plain" hidden></div>
+    <div id="pp-note" class="notice" hidden></div>
+    <ul id="roster" class="rows"></ul>
+    <div class="bar" id="pp-bar"><p id="pp-foot" class="caption"></p><button type="button" id="pp-next" class="btn primary"></button></div>
+  </section>
 
-    <section id="draw" class="block" hidden>
-      <div class="block-head">
-        <h2>뽑기</h2>
-        <p class="hint">1:1은 1명, FGD는 4~8명. 같은 조건과 같은 번호는 항상 같은 사람을 뽑습니다. 이름을 누르면 그 사람의 페르소나를 봅니다.</p>
-      </div>
-      <div class="draw-controls">
-        <label class="field" for="size">인원
-          <input type="number" id="size" min="1" max="50" step="1" inputmode="numeric">
-        </label>
-        <label class="field" for="seed">뽑기 번호
-          <input type="number" id="seed" min="1" max="9999" step="1" inputmode="numeric">
-        </label>
-        <button type="button" id="reroll" class="btn">다른 사람으로 다시 뽑기</button>
-      </div>
-      <p id="draw-note" class="note" role="status"></p>
-      <div class="table-wrap">
-        <table id="roster">
-          <thead><tr>
-            <th scope="col">좌석</th><th scope="col">이름</th><th scope="col">성별</th><th scope="col" class="num">나이</th>
-            <th scope="col">지역</th><th scope="col">직업</th><th scope="col">규모</th><th scope="col">덕질 묶음</th>
-            <th scope="col">지출</th><th scope="col">외향성</th>
-          </tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section id="groups" class="block" hidden>
-      <div class="block-head">
-        <h2>그룹 저장</h2>
-        <p class="hint">지금 뽑힌 명단과 조건을 이름을 붙여 저장합니다.</p>
-      </div>
-      <div class="draw-controls">
-        <label class="field grow" for="group-name">그룹 이름
-          <input type="text" id="group-name" maxlength="60" placeholder="예: 수도권 20대 여성 K-POP 6명" autocomplete="off">
-        </label>
-        <button type="button" id="save" class="btn primary" disabled>이 그룹 저장</button>
-      </div>
-      <p id="save-note" class="note" role="status">저장소에 연결하는 중입니다.</p>
-      <ul id="group-list" class="group-list"></ul>
-    </section>
-
-    <p class="foot">좁히기와 뽑기는 AI를 부르지 않습니다. 번역·1:1·FGD만 Claude를 부르며, 화면을 연 사람의 Claude 사용량을 씁니다. 명단의 일본어는 원본 데이터 그대로입니다.</p>
-  </main>
-</div>
-
-<div class="shell" id="view-persona" role="tabpanel" aria-labelledby="tab-persona" hidden>
-  <aside class="panel" aria-label="사람 고르기">
-    <div class="panel-head"><h2>누구를 볼까요</h2></div>
-    <label class="field" for="pv-source">명단
-      <select id="pv-source"></select>
+  <section id="view-ask" class="view narrow" hidden>
+    <h1 id="ask-title">무엇을 물어볼까요?</h1>
+    <div id="ask-sets" class="chips" role="group" aria-label="질문 묶음"></div>
+    <p id="ask-hint" class="caption">그대로 써도 되고 고쳐도 돼요. 내 질문만 하려면 '직접 쓰기'를 누르세요.</p>
+    <label id="ask-topic-wrap" class="field" for="ask-topic">좌담회 주제 (비워 두면 첫 질문이 주제가 돼요)
+      <input type="text" id="ask-topic" maxlength="200" autocomplete="off">
+      <span class="caption">참가자에게 그대로 전달돼요. 조사 목적이나 바라는 결론은 쓰지 마세요.</span>
     </label>
-    <div id="pv-people" class="picks"></div>
-  </aside>
-  <main>
-    <p id="pv-empty" class="notice">볼 사람이 없습니다. '패널 꾸리기'에서 사람을 뽑거나 그룹을 저장하세요.</p>
-    <article id="detail" class="detail" aria-live="polite"></article>
-    <p class="foot">원본 데이터에 적힌 내용 그대로입니다. 성격은 원본의 5단계 수준(매우 낮음~매우 높음)을 오각형으로 그린 것이고, 진행 요령만 그 수준에 맞춰 붙인 일반적인 면접 요령입니다. 특정 그룹에 대한 태도와 덕질 예산은 정성조사 자료를 결합한 뒤에 붙습니다.</p>
-  </main>
-</div>
+    <ol id="ask-list" class="q-list"></ol>
+    <button type="button" id="ask-add" class="btn">질문 추가</button>
+    <label class="inline wide" for="ask-aware"><span id="ask-aware-title"></span> <select id="ask-aware"></select></label>
+    <p id="ask-aware-note" class="caption"></p>
+    <label id="ask-ai-wrap" class="check"><input type="checkbox" id="ask-ai" checked> AI 사회자가 대화 흐름에 맞춰 물어요 (끄면 적은 글 그대로)</label>
+    <div class="bar"><p id="ask-foot" class="caption" role="status"></p><button type="button" id="ask-fresh" class="btn" hidden>새 대화로 시작</button><button type="button" id="ask-start" class="btn primary"></button></div>
+  </section>
 
-<div class="shell" id="view-cards" role="tabpanel" aria-labelledby="tab-cards" hidden>
-  <aside class="panel" aria-label="카드 목록">
-    <div class="panel-head"><h2>자극물 카드</h2><button type="button" id="cd-new" class="btn ghost">새 카드</button></div>
-    <p class="hint">인터뷰·FGD 중에 참가자에게 보여 줄 자료입니다. 한 장에 한 가지만 담으세요.</p>
-    <ul id="cd-list" class="picks"></ul>
-  </aside>
-  <main>
-    <section class="detail card-form">
-      <h2 id="cd-heading">새 카드</h2>
+  <section id="view-talk" class="view wide" hidden>
+    <h1 class="sr-only">대화</h1>
+    <p id="tk-live" class="sr-only" role="status"></p>
+    <div class="talk-head">
+      <div id="tk-who" class="tk-who"></div>
+      <button type="button" id="tk-list-open" class="btn">질문 목록</button>
+      <button type="button" id="tk-wrap" class="btn">마치고 정리하기</button>
+    </div>
+    <div class="talk-grid">
+      <div class="talk-main">
+        <div id="tk-log" class="log"></div>
+        <div id="tk-composer" class="composer">
+          <div id="tk-lead" class="lead-q"></div>
+          <div class="own">
+            <div id="tk-attached"></div>
+            <div class="own-row">
+              <button type="button" id="tk-card" class="btn">자료 붙이기</button>
+              <label class="sr-only" for="tk-input">질문</label>
+              <textarea id="tk-input" rows="1" maxlength="2000"></textarea>
+              <button type="button" id="tk-send" class="btn primary"></button>
+              <button type="button" id="tk-stop" class="btn" hidden>멈추기</button>
+            </div>
+          </div>
+          <p id="tk-note" class="caption" role="status"></p>
+        </div>
+      </div>
+      <aside id="tk-list" class="tk-list" aria-label="질문 목록"></aside>
+    </div>
+  </section>
+
+  <section id="view-wrap" class="view narrow" hidden>
+    <h1 id="wr-title">대화를 정리해요</h1>
+    <p id="wr-meta" class="lead"></p>
+    <div id="wr-out" class="insight"></div>
+    <section id="wr-more" class="stack" hidden>
+      <h2>더 들어 보고 싶은 사람과 1:1</h2>
+      <ul id="wr-people" class="rows"></ul>
+    </section>
+    <div class="bar"><p id="wr-note" class="caption" role="status"></p><button type="button" id="wr-stop" class="btn" hidden>멈추기</button><button type="button" id="wr-back" class="btn">대화로 돌아가기</button><button type="button" id="wr-second" class="btn" hidden></button><button type="button" id="wr-main" class="btn primary"></button></div>
+  </section>
+</main>
+
+<dialog id="sheet" class="sheet" aria-labelledby="sheet-title">
+  <div class="sheet-top"><h2 id="sheet-title"></h2><button type="button" class="btn" data-close>닫기</button></div>
+  <div id="sheet-body" class="sheet-body"></div>
+</dialog>
+
+<dialog id="more" class="sheet" aria-labelledby="more-title">
+  <div class="sheet-top"><h2 id="more-title">조건 더 보기</h2><button type="button" id="reset" class="btn">모두 지우기</button></div>
+  <div class="sheet-body">
+    <div id="controls"></div>
+    <details class="group"><summary>고른 사람들의 분포</summary><div id="dist" class="group-body"></div></details>
+    <details class="group"><summary>명단 저장·불러오기</summary><div class="group-body">
+      <p class="caption">지금 조건과 뽑힌 사람을 이름을 붙여 남겨요.</p>
+      <div class="own-row"><label class="sr-only" for="group-name">명단 이름</label><input type="text" id="group-name" maxlength="60" autocomplete="off" placeholder="예: 공연 좋아하는 20대"><button type="button" id="save" class="btn">명단 저장</button></div>
+      <p id="save-note" class="caption" role="status"></p>
+      <ul id="group-list" class="rows"></ul>
+    </div></details>
+  </div>
+  <div class="sheet-foot"><button type="button" id="more-done" class="btn primary" data-close></button></div>
+</dialog>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<dialog id="cards" class="sheet wide-sheet" aria-labelledby="cards-title">
+  <div class="sheet-top"><h2 id="cards-title">자료 카드</h2><button type="button" id="cd-new" class="btn">새 카드</button><button type="button" id="cd-close" class="btn">닫기</button></div>
+  <div class="sheet-body cards-body">
+    <ul id="cd-list" class="rows cd-list"></ul>
+    <div class="card-form">
+      <h3 id="cd-heading">새 카드</h3>
       <label class="field" for="cd-title">제목
-        <input type="text" id="cd-title" maxlength="80" autocomplete="off" placeholder="예: 그룹 한 줄 소개">
+        <input type="text" id="cd-title" maxlength="80" autocomplete="off" placeholder="예: 데뷔곡 뮤직비디오">
       </label>
       <label class="field" for="cd-body">내용
-        <textarea id="cd-body" rows="8" maxlength="2000" placeholder="참가자가 읽게 될 글입니다."></textarea>
+        <textarea id="cd-body" rows="8" maxlength="2000" placeholder="장면, 가사가 말하는 상황, 무대 모습을 글로 적어 주세요."></textarea>
       </label>
-      <p class="hint">한국어로 써도 됩니다(참가자는 일본어로 본 것으로 받아들입니다). '화제의', '완성도 높은' 같은 평가하는 말 없이 사실만 적으면 반응이 덜 끌려갑니다. 영상과 노래는 볼 수도 들을 수도 없으니 장면과 가사를 글로 풀어 적어 주세요.</p>
+      <p class="caption">참가자는 영상을 보거나 노래를 들을 수 없어요. 평가하는 말 없이 보이는 것을 적으면 반응이 덜 끌려가요.</p>
       <div class="field">
-        <label for="cd-file">이미지 (선택)</label>
+        <label for="cd-file">이미지 (없어도 돼요)</label>
         <input type="file" id="cd-file" accept="image/jpeg,image/png,image/webp,image/gif">
         <div id="cd-preview" class="card-preview"></div>
-        <button type="button" id="cd-noimg" class="btn small" hidden>이미지 빼기</button>
-        <span id="cd-imgnote" class="hint"></span>
+        <button type="button" id="cd-noimg" class="btn" hidden>이미지 빼기</button>
+        <span id="cd-imgnote" class="caption"></span>
       </div>
       <label class="field" for="cd-known">이 내용을 이미 아는 사람
         <select id="cd-known"></select>
       </label>
-      <p class="hint">'아무도 모름'이면 대화 중에 보여 줬을 때만 압니다. 단계를 정하면 인지 단계가 그 이상인 사람은 대화 전부터 이 내용을 아는 상태로 답합니다.</p>
-      <div class="composer-actions">
-        <button type="button" id="cd-save" class="btn primary">저장</button>
+      <p id="cd-note" class="caption" role="status"></p>
+      <div class="actions">
+        <button type="button" id="cd-save" class="btn primary">카드 저장</button>
         <button type="button" id="cd-delete" class="btn" hidden>삭제</button>
       </div>
-      <p id="cd-note" class="note" role="status"></p>
-    </section>
-    <p class="foot">카드는 AI를 부르지 않고 저장됩니다. 보여 준 카드는 그 인터뷰·FGD 기록에 그대로 남고, 그 뒤의 모든 질문에 다시 실려 가므로 참가자는 대화가 끝날 때까지 기억합니다. 카드를 지워도 이미 보여 준 기록은 남습니다.</p>
-  </main>
-</div>
-
-<div class="shell" id="view-interview" role="tabpanel" aria-labelledby="tab-interview" hidden>
-  <aside class="panel" aria-label="인터뷰 대상">
-    <div class="panel-head"><h2>누구와 이야기할까요</h2></div>
-    <label class="field" for="iv-source">명단
-      <select id="iv-source"></select>
-    </label>
-    <div id="iv-people" class="picks"></div>
-    <h3 class="side-h">이전 인터뷰</h3>
-    <ul id="iv-sessions" class="picks"></ul>
-  </aside>
-  <main>
-    <p id="iv-empty" class="notice">왼쪽에서 인터뷰할 사람을 고르세요.</p>
-    <section id="iv-room" class="room" hidden>
-      <div id="iv-head" class="detail-head"></div>
-      <div id="iv-aware" class="aware-row"></div>
-      <label class="check"><input type="checkbox" id="iv-ko" checked> 한국어 번역 보기</label>
-      <div id="iv-log" class="log"></div>
-      <div class="composer">
-        <div class="card-pick">
-          <label class="sr-only" for="iv-card">보여 줄 카드</label>
-          <select id="iv-card"></select>
-          <button type="button" id="iv-show" class="btn">카드 보여 주기 (호출 없음)</button>
-        </div>
-        <label class="sr-only" for="iv-input">질문</label>
-        <textarea id="iv-input" rows="3" placeholder="한국어로 질문해도 됩니다. Ctrl+Enter 로 보냅니다."></textarea>
-        <div class="composer-actions">
-          <button type="button" id="iv-send" class="btn primary">질문 보내기 (호출 1건)</button>
-          <button type="button" id="iv-insight" class="btn">인사이트 정리 (호출 1건)</button>
-          <button type="button" id="iv-docx" class="btn" hidden>Word 문서로 내려받기</button>
-          <button type="button" id="iv-stop" class="btn" hidden>멈추기</button>
-        </div>
-      </div>
-      <p id="iv-note" class="note" role="status"></p>
-    </section>
-    <p class="foot">이 사람은 원본 데이터에 적힌 덕질·취미·생활만으로 답합니다. 원본에 그룹 이름이 없어서, 누구를 좋아하는지 물으면 이름은 밝히지 않고 즐기는 방식을 답합니다. 특정 그룹(TWS 등)에 대한 태도와 덕질 예산은 아직 없으며, 정성조사 자료를 결합하면 붙습니다. 반응은 반발 논리와 말투를 살피는 용도이고 구매율 같은 수치의 근거가 아닙니다.</p>
-  </main>
-</div>
-
-<div class="shell" id="view-fgd" role="tabpanel" aria-labelledby="tab-fgd" hidden>
-  <aside class="panel" aria-label="FGD 준비">
-    <div class="panel-head"><h2>FGD 준비</h2></div>
-    <p id="fg-form-note" class="hint" hidden>아래는 새 FGD를 위한 설정입니다. 고쳐도 지금 열린 좌담회의 참가자와 주제는 바뀌지 않습니다.</p>
-    <label class="field" for="fg-source">참가자 명단 (4~8명)
-      <select id="fg-source"></select>
-    </label>
-    <div id="fg-members" class="fg-pick"></div>
-    <p class="hint">좌담회에서 뺄 사람은 체크를 푸세요.</p>
-    <label class="field" for="fg-topic">주제
-      <input type="text" id="fg-topic" maxlength="200" placeholder="예: 좋아하는 그룹의 팬미팅" autocomplete="off">
-    </label>
-    <label class="field" for="fg-guide">진행 가이드 (질문을 한 줄에 하나씩)
-      <textarea id="fg-guide" rows="6" maxlength="3000" placeholder="예: 최근 1년 사이에 다녀온 공연이나 팬미팅이 있나요&#10;비워 두면 AI 사회자가 주제에 대해 열린 질문을 합니다."></textarea>
-    </label>
-    <label class="check"><input type="checkbox" id="fg-ai" checked> AI 사회자가 진행 (끄면 내가 직접 질문)</label>
-    <p class="hint">주제와 질문에 조사 목적이나 기대하는 결론은 쓰지 마세요. 참가자가 그쪽으로 끌려갑니다.</p>
-    <button type="button" id="fg-start" class="btn primary">FGD 시작</button>
-    <p id="fg-start-note" class="note" role="status"></p>
-    <h3 class="side-h">이전 FGD</h3>
-    <ul id="fg-sessions" class="picks"></ul>
-  </aside>
-  <main>
-    <p id="fg-empty" class="notice">왼쪽에서 명단과 주제를 정하고 시작하세요. 시작하면 참가자마다 다른 사람 의견을 보지 않은 첫 반응 메모부터 받습니다.</p>
-    <section id="fg-room" class="room" hidden>
-      <div id="fg-head" class="detail-head"></div>
-      <label class="check"><input type="checkbox" id="fg-ko" checked> 한국어 번역 보기</label>
-      <div id="fg-log" class="log"></div>
-      <div class="composer">
-        <div class="card-pick">
-          <label class="sr-only" for="fg-card">보여 줄 카드</label>
-          <select id="fg-card"></select>
-          <button type="button" id="fg-show" class="btn">카드 보여 주기 (호출 없음)</button>
-        </div>
-        <label class="sr-only" for="fg-input">이번 라운드 질문</label>
-        <textarea id="fg-input" rows="2"></textarea>
-        <div class="composer-actions">
-          <button type="button" id="fg-next" class="btn primary">다음 라운드</button>
-          <button type="button" id="fg-summary" class="btn">인사이트 정리 (호출 1건)</button>
-          <button type="button" id="fg-docx" class="btn" hidden>Word 문서로 내려받기</button>
-          <button type="button" id="fg-stop" class="btn" hidden>멈추기</button>
-        </div>
-      </div>
-      <p id="fg-note" class="note" role="status"></p>
-    </section>
-    <p class="foot">참가자 한 명이 한 번의 호출입니다. 참가자는 원본 데이터에 적힌 덕질·취미·생활만으로 답하며, 특정 그룹에 대한 태도는 정성조사 자료를 결합한 뒤에 붙습니다. 반응은 반발 논리와 말투를 살피는 용도이고 구매율 같은 수치의 근거가 아닙니다.</p>
-  </main>
-</div>
-
-<dialog id="settings" aria-labelledby="set-title">
-  <div class="set-top">
-    <div>
-      <h2 id="set-title">설정 · 지금 쓰는 지침</h2>
-      <p class="hint">페르소나와 AI 사회자에게 실제로 전달되는 지침입니다. 여기서는 보기만 할 수 있습니다.</p>
     </div>
-    <button type="button" id="set-lang" class="btn small"></button>
-    <button type="button" id="set-close" class="btn small">닫기</button>
   </div>
-  <div id="set-body"></div>
+</dialog>
+
+<dialog id="settings" class="sheet wide-sheet" aria-labelledby="set-title">
+  <div class="sheet-top"><h2 id="set-title">참가자 지침</h2><button type="button" id="set-lang" class="btn"></button><button type="button" class="btn" data-close>닫기</button></div>
+  <div id="set-body" class="sheet-body"></div>
 </dialog>
 
 <script src="labels.js"></script>
+<script src="preset.js"></script>
 <script src="docx.js"></script>
 <script src="cards.js"></script>
 <script src="talk.js"></script>

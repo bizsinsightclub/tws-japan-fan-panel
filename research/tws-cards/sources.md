@@ -42,5 +42,16 @@
 | S36 | Billboard JAPAN (シングル・セールス 先ヨミ, SODA SODA) | 2026-08-06 | A | https://www.billboard-japan.com/d_news/detail/164261/2 | Q5 | O (카드에는 안 씀) |
 | S37 | Weverse TWS 공지 「2025 TWS 1ST FANMEETING <42:CLUB> IN JAPAN 추첨제 예매 안내」 | 2024-12-17 | A | https://weverse.io/tws/notice/24308 | Q4 | O (브라우저) |
 | S38 | Weverse TWS 공지 「2025 TWS TOUR '24/7:WITH:US' IN JAPAN 추첨제 예매 안내」 | 2025-05-07 | A | https://weverse.io/tws/notice/26992 | Q4 | O (브라우저) |
+| S39 | Weverse Magazine (데뷔곡·S/N 뮤직비디오 해설, HYBE 계열 매체) | 미표기 (2024년 6~7월 추정) | B | https://magazine.weverse.io/article/view/1147?lang=ko | Q6 | O |
+| S40 | GQ Korea (데뷔 3개월 차 스타일링) | 2024-03-17 | B | https://www.gqkorea.co.kr/2024/03/17/%eb%8d%b0%eb%b7%94-3%ea%b0%9c%ec%9b%94-%ec%b0%a8-%ec%b2%ad%eb%9f%89%ea%b0%90-%eb%84%98%ec%b9%98%eb%8a%94-%ed%88%ac%ec%96%b4%ec%8a%a4-%ec%8a%a4%ed%83%80%ec%9d%bc%eb%a7%81-%ed%8c%81/ | Q6 | O |
+| S41 | The Korea Herald (데뷔 쇼케이스) | 2024-01-23 | B | https://koreaherald.com/view.php?ud=20240123000472 | Q6 | O |
+| S42 | MK스포츠 (S/N 안무) | 2024-06-30 | B | https://www.mksports.co.kr/news/entertain/11054671 | Q6 | O |
+| S43 | 스포츠경향/다음 (S/N 퍼포먼스 MV) | 2024-07-01 | B | https://v.daum.net/v/20240701214635510?f=p | Q6 | O |
+| S44 | 스포츠경향 (마지막 축제 뮤직비디오) | 2024-11-25 | B | https://sports.khan.co.kr/article/202411251807003 | Q6 | O |
+| S45 | モデルプレス (はじめまして 뮤직비디오) | 2025-06-30 | B | https://mdpr.jp/k-enta/detail/4598537 | Q6 | O |
+| S46 | Real Sound (はじめまして 뮤직비디오) | 2025-06-30 | B | https://realsound.jp/2025/06/post-2072692.html | Q6 | O |
+| S47 | 싱글리스트 (내 이름을 불러줘 뮤직비디오) | 2026-11-02 | B | https://www.slist.kr/news/articleView.html?idxno=778418 | Q6 | O |
+| S48 | 싱글리스트 (내 이름을 불러줘 촬영지) | 2026-11-10 | B | https://www.slist.kr/news/articleView.html?idxno=780339 | Q6 | O |
 
 S37·S38 과 S3 의 작품별 상세, S9 의 2~7쪽은 화면이 스크립트로 그려져 처음에는 열지 못했고, 브라우저로 다시 열어 확인했다.
+Q6 의 나머지 출처(카드에 쓰지 않은 장면)는 `raw/q6.md` 에 문장마다 적혀 있다.

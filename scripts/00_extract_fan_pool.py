@@ -15,7 +15,10 @@ OSHI = "推し(活|アイドル|メン|グッズ|キャラ|ライブ|曲|事|ご
 # '라이브'는 공연에 가는 것만 센다. 방송·영상 시청, 본인의 라이브 방송·라이브 페인팅, 만담 라이브, 푸드 페스는 뺀다 (2026-12-22 수정:
 # K-POP 묶음의 라이브 언급 20명이 실제로는 스트리밍·만담이었다). DuckDB 정규식은 앞뒤 조건을 못 써서 먼저 지우고 찾는다.
 NOT_LIVE = ("ドライブ|ライブラリ|オンラインライブ|(お笑い|漫才|コメディ|落語)の?ライブ|"
-            "インスタライブ|ライブ(配信|映像|ストリーミング|視聴|放送|中継|カメラ|コマース|ペイン|パフォーマンス|ビジュアル|感)|カフェス|(フード|アート|グルメ|ビール)フェス")
+            "インスタライブ|ライブ(配信|映像|動画|ストリーミング|視聴|放送|中継|カメラ|コマース|ペイン|パフォーマンス|ビジュアル|感)|カフェス|(フード|アート|グルメ|ビール)フェス")
+# '라이브 감상(鑑賞·観賞)'은 현장인지 화면인지 알 수 없다. 영상·방송 시청도 적은 사람이 이 말만 적었으면 화면으로 본 것으로 친다
+# (2026-12-22 수정: 실제 대화에서 '공연에 감' 표시가 붙은 사람이 "공연장에 간 적이 없다"고 답했다).
+LIVE_WATCH = "ライブ(の)?(鑑賞|観賞)"
 FAN = "(アイドル|推し|ファン|K[-‐‑‒–—―－]?POP)"  # 영상·SNS 가 덕질 이야기인지 보려고 가까이에 이 말이 있는지 확인한다
 c.sql(f"""
 create table pool as
@@ -33,13 +36,14 @@ with base as (
     regexp_matches(_h, 'アニメ|声優|漫画|マンガ|ゲーム|VTuber')        as f_anime_game,
     regexp_matches(_e, 'グッズ|ぬい')                                 as f_goods,
     regexp_matches(regexp_replace(_e, '{NOT_LIVE}', '', 'g'), 'ライブ|コンサート|フェス') as f_live,
-    regexp_matches(_e, 'ライブ(配信|映像|ストリーミング|視聴|ビューイング)|オンラインライブ|{FAN}[^。]{{0,14}}(動画|映像|配信|MV)') as f_video,
+    regexp_matches(regexp_replace(_e, '{NOT_LIVE}|{LIVE_WATCH}', '', 'g'), 'ライブ|コンサート|フェス') as _live_sure,
+    regexp_matches(_e, 'ライブ(配信|映像|動画|ストリーミング|視聴|ビューイング)|オンラインライブ|{FAN}[^。]{{0,14}}(動画|映像|配信|MV)') as f_video,
     regexp_matches(_e, '{FAN}[^。]{{0,14}}SNS|SNS[^。]{{0,14}}{FAN}')   as f_sns,
     regexp_matches(_h, 'カラオケ')                                     as f_sing,
     contains(_h, 'ダンス')                                           as f_dance
   from base
 )
-select * exclude (_h, _e),
+select * exclude (_h, _e, _live_sure) replace (f_live and (_live_sure or not f_video) as f_live),
   case when f_kpop then 'A_K-POP'
        when f_idol then 'B_아이돌 덕질'
        else 'C_그 밖의 최애 활동' end as fan_segment,

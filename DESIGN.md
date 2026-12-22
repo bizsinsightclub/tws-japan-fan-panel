@@ -1,0 +1,281 @@
+---
+version: alpha
+name: TWS 일본 팬 패널
+description: 비개발자 기획자가 일본 팬(가상 패널)과 1:1 또는 좌담회로 이야기하는 단계형 화면. 검은 바탕, 라벤더 한 색, 한 화면에 할 일 하나.
+colors:
+  primary: "#c8b1f6"
+  on-primary: "#14101f"
+  primary-soft: "#272136"
+  background: "#050506"
+  surface: "#151517"
+  surface-raised: "#1e1e22"
+  line: "#2b2b31"
+  ink: "#f3f3f6"
+  muted: "#a3a3ad"
+  chart: "#a07fec"
+  caution: "#f6d873"
+  caution-soft: "#2f2913"
+  done: "#7fe0a6"
+typography:
+  headline:
+    fontFamily: Pretendard Variable
+    fontSize: 28px
+    fontWeight: 700
+    lineHeight: 1.3
+    letterSpacing: -0.025em
+  title:
+    fontFamily: Pretendard Variable
+    fontSize: 20px
+    fontWeight: 600
+    lineHeight: 1.4
+    letterSpacing: -0.02em
+  body:
+    fontFamily: Pretendard Variable
+    fontSize: 16px
+    fontWeight: 400
+    lineHeight: 1.7
+    letterSpacing: -0.01em
+  label:
+    fontFamily: Pretendard Variable
+    fontSize: 14px
+    fontWeight: 500
+    lineHeight: 1.5
+    letterSpacing: -0.005em
+  caption:
+    fontFamily: Pretendard Variable
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: 0em
+rounded:
+  sm: 8px
+  md: 12px
+  lg: 20px
+  full: 999px
+spacing:
+  xs: 4px
+  sm: 8px
+  md: 16px
+  lg: 24px
+  xl: 32px
+  xxl: 48px
+motion:
+  state:
+    duration: 175ms
+    timingFunction: cubic-bezier(0.24, 1, 0.4, 1)
+  enter:
+    duration: 310ms
+    timingFunction: cubic-bezier(0.24, 1, 0.4, 1)
+components:
+  app-bar:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.ink}"
+    typography: "{typography.label}"
+    height: 64px
+    padding: 16px
+  step-current:
+    backgroundColor: "{colors.primary-soft}"
+    textColor: "{colors.primary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    padding: 8px
+  step-done:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.done}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    padding: 8px
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    typography: "{typography.body}"
+    rounded: "{rounded.full}"
+    height: 48px
+    padding: 24px
+  button-secondary:
+    backgroundColor: "{colors.surface-raised}"
+    textColor: "{colors.ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    height: 44px
+    padding: 16px
+  chip:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    height: 44px
+    padding: 16px
+  chip-selected:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    height: 44px
+    padding: 16px
+  person-row:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    padding: 16px
+  person-row-meta:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.muted}"
+    typography: "{typography.label}"
+  bubble-me:
+    backgroundColor: "{colors.primary-soft}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: 16px
+  bubble-them:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: 16px
+  composer:
+    backgroundColor: "{colors.surface-raised}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: 8px
+  sheet:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    width: 560px
+    padding: 24px
+  notice-caution:
+    backgroundColor: "{colors.caution-soft}"
+    textColor: "{colors.caution}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    padding: 16px
+  chart-bar:
+    backgroundColor: "{colors.chart}"
+    rounded: "{rounded.sm}"
+    height: 12px
+  divider:
+    backgroundColor: "{colors.line}"
+    height: 1px
+---
+
+# TWS 일본 팬 패널
+
+이 문서는 화면의 기준이다. 화면을 고치기 전에 읽고, 색·글자·간격 값은 `artifact/style.css` 의 `:root` 와 같게 유지한다.
+형식은 Google Stitch 의 DESIGN.md 규격을 따르고, 배치 원칙은 Meta Astryx 의 문서에서 가져왔다(부품은 쓰지 않는다. 이 화면은 순수 HTML/CSS/JS 다).
+
+## Overview
+
+일본 팬과 마주 앉은 조용한 방이다. 도구가 아니라 **대화가 주인공**이고, 나머지는 필요할 때만 나온다.
+
+쓰는 사람은 일본어를 읽지 못하는 한국의 홍보 담당자다. 조사 용어를 모르고, 설명서를 읽지 않고, 눌러 보면서 익힌다. 그래서 화면은 네 단계로 나뉘고 한 단계는 한 가지만 묻는다.
+
+홈 → 1 사람(누구와) → 2 질문(무엇을) → 3 대화 → 4 정리
+
+처음 연 사람이 설명 없이 첫 질문까지 가면 성공이다.
+
+## Colors
+
+- **라벤더(primary):** 지금 누를 것과 이미 고른 것. 장식으로 쓰지 않는다. 한 화면에서 라벤더로 채운 큰 버튼은 하나다.
+- **옅은 라벤더(primary-soft):** 내가 한 말, 지금 있는 단계.
+- **노랑(caution):** 결과가 한쪽으로 쏠릴 수 있다는 주의. 다른 뜻으로 쓰지 않는다.
+- **민트(done):** 끝난 단계와 이미 물은 질문의 체크 표시.
+- **보라(chart):** 막대와 오각형. 누를 수 있는 것과 헷갈리지 않게 primary 보다 짙다.
+- 글자색은 본문(ink)과 보조(muted) 두 가지뿐이다. 더 흐린 글자를 만들지 않는다.
+- 어두운 화면 한 가지로만 쓴다. 밝은 테마는 없다.
+
+## Typography
+
+서체는 Pretendard, 일본어는 Pretendard JP 다. 크기는 다섯 단계뿐이다.
+
+- **headline:** 화면의 질문 한 줄("어떤 팬과 이야기할까요?"). 화면마다 하나.
+- **title:** 창 제목, 정리 결과의 소제목.
+- **body:** 대화와 이름. 읽는 글은 모두 이 크기다.
+- **label:** 버튼, 고르는 것, 사람의 한 줄 정보.
+- **caption:** 시각, 횟수 같은 곁가지. 이보다 작은 글자는 없다.
+
+중요도는 크기가 아니라 굵기와 두 글자색으로 나눈다. 13px 과 일본어는 자간을 조이지 않는다. 한국어는 낱말 단위로 줄을 바꾼다.
+
+## Layout
+
+내용보다 틀을 먼저 정한다. 왼쪽에 고정된 칸을 두지 않는다. 고르는 조건은 이동 메뉴가 아니므로 옆 칸이 아니라 그 단계의 본문에 놓는다.
+
+- 글과 입력은 640px, 목록과 고르기는 960px, 대화는 760px 을 넘지 않는다.
+- 간격은 4px 의 배수다. 붙어 있는 것 8, 한 묶음 안 16, 묶음 사이 32.
+- 주 버튼은 언제나 화면 아래 같은 자리에 붙어 있다. 스크롤해야 보이는 주 버튼은 없다.
+
+| 화면 폭 | 대화 화면 | 단계 표시 |
+|---|---|---|
+| 1100px 이상 | 대화 760 + 질문 목록 300 | 네 단계 이름을 모두 보인다 |
+| 700~1099px | 대화만. 질문 목록은 버튼으로 연다 | 네 단계 이름을 모두 보인다 |
+| 700px 미만 | 한 줄. 옆 창은 화면 전체를 덮는다 | "2/4 질문" |
+
+400px 폭에서 가로 스크롤이 생기지 않는다.
+
+## Elevation & Depth
+
+그림자를 쓰지 않는다. 깊이는 면의 밝기 세 단계로만 나타낸다: 바탕(background) → 놓인 것(surface) → 만질 수 있는 것(surface-raised).
+
+옆 창과 대화상자가 열리면 뒤를 어둡게 덮는다. 창 위에 또 창을 띄우지 않는다.
+
+## Shapes
+
+- 누르는 것은 알약 모양(full), 말풍선과 큰 선택 칸은 20px(lg), 입력칸과 알림은 12px(md), 작은 막대는 8px(sm).
+- 사람, 질문, 지난 대화는 카드가 아니라 **줄**이다. 줄 사이는 1px 구분선으로 나눈다.
+- 카드 안에 카드를 넣지 않는다.
+
+## Motion & Micro-interaction
+
+- 고르고 켜고 끄는 변화는 175ms, 옆 창이 들어오는 움직임은 310ms. 이 둘뿐이다.
+- 답이 써지는 동안 글자가 그대로 늘어난다. 따로 도는 표시를 두지 않고 "생각하는 중"이라고 적는다.
+- `prefers-reduced-motion` 이면 움직임을 모두 끈다.
+
+## Voice & Content Strategy
+
+- 해요체로 짧게. 한 화면의 안내문은 두 문장을 넘지 않는다.
+- 버튼은 누르면 일어나는 일을 동사로 적는다. "확인", "다음" 만 적은 버튼은 없다.
+- 조사 용어를 쉬운 말로 바꾼다.
+
+| 쓰지 않는 말 | 쓰는 말 |
+|---|---|
+| FGD | 좌담회 |
+| 페르소나 | 이 사람, 참가자 |
+| 자극물 카드 | 자료 카드 |
+| 인지 단계 | TWS 를 아는 정도 |
+| 호출 6건 | Claude 6회 |
+| 라운드 2 | 질문 2 |
+
+- Claude 를 부르는 버튼에는 횟수를 함께 적는다("좌담회 시작하기 · Claude 13회"). 부르지 않는 버튼에는 적지 않는다.
+- 막혔을 때는 무엇이 문제인지와 지금 할 수 있는 일을 한 문장에 적는다.
+- 대화는 한국어로 크게 보이고, 일본어 원문은 말풍선의 버튼으로 그 자리에서 바꿔 본다. 이름은 한글 독음이 먼저, 한자는 작게.
+
+## Components
+
+- **단계 표시:** 위 줄 가운데. 끝난 단계는 민트 체크와 함께 누를 수 있고, 아직 못 간 단계는 눌리지 않는다. 앞으로 가는 것은 화면 아래 주 버튼으로만 한다.
+- **사람 줄:** 얼굴 사진(둥글게 48px, 대화의 이름 옆 32px, 사람 창 96px. AI가 만든 가상 얼굴이라 옆에 이름이 있을 때는 대체 글을 비운다) → 이름(독음) → 나이·성별·지역 → 즐기는 방식. 이름을 누르면 옆 창에서 자세히 본다. 줄 하나의 정보는 세 덩이를 넘지 않는다.
+- **고르는 알약:** 여러 개를 켤 수 있는 것과 하나만 고르는 것을 섞어 놓지 않는다. 높이 44px.
+- **말풍선:** 내 말은 오른쪽 옅은 라벤더, 상대 말은 왼쪽 회색, 사회자 말은 테두리만 있는 왼쪽 칸. 보여 준 자료 카드는 가운데 넓게.
+- **입력칸:** 화면에 하나. 보내기는 하나. 답을 받는 동안에는 보내기 자리가 "멈추기"로 바뀐다.
+- **다음 한 걸음:** 답 아래에 이어서 물을 말을 최대 세 개 보인다. 누르면 입력칸에 들어가고, 보내는 것은 사람이 한다.
+- **옆 창:** 사람 자세히, 조건 더 보기, 자료 카드, 지침 보기. 닫으면 보던 자리로 돌아온다.
+- **빈 화면:** 비어 있다는 말만 하지 않고 다음에 누를 버튼을 함께 둔다.
+
+## Do's and Don'ts
+
+세어서 확인할 수 있는 규칙이다. 화면을 고칠 때마다 센다.
+
+- 채운 라벤더 버튼은 화면마다 하나
+- 처음 보이는 선택지는 화면마다 20개 이하(명단·질문·말풍선처럼 되풀이되는 줄에 딸린 버튼은 빼고 센다)
+- 안내문은 화면마다 두 문장 이하
+- 글자 크기는 다섯 종, 모서리는 네 종 (이보다 늘리지 않는다)
+- 화면을 옮기는 수단은 위 줄의 단계 표시와 아래 주 버튼뿐
+- 누르는 것의 높이는 44px 이상 (말풍선 안의 작은 글자 버튼은 32px 이상)
+
+하지 않는다.
+
+- 전체 통계와 한 사람의 정보를 한 화면에 섞지 않는다
+- 원본에 없는 정보를 화면에 만들지 않는다
+- 설명이 필요한 버튼을 설명으로 메우지 않는다. 버튼을 고친다
+- 넓은 화면의 빈자리를 채우려고 정보를 더하지 않는다. 내용을 가운데로 모은다
