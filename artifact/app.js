@@ -28,7 +28,8 @@ const TIERS = ["학생", "중소", "중견", "대기업", "공무원", "기타(�
 const BANDS = ["18-19", "20-24", "25-29", "30-35"];
 const METROS = ["수도권", "간사이", "나고야·후쿠오카", "지방"];
 const FRUGAL = { all: "상관없음", only: "지출 보수형만", exclude: "지출 보수형 제외" };
-const segName = (s) => s.replace(/^[A-Z]_/, "");
+// K-POP 묶음은 팬이 아니라 취미로 K-POP 을 적은 사람이라, 화면에는 그렇게 적는다(데이터 값 "A_K-POP" 은 그대로).
+const segName = (s) => (s === "A_K-POP" ? "K-POP 취미(댄스·감상)" : s.replace(/^[A-Z]_/, ""));
 /** 이름 + 그 아래 한글 독음(추정). 목록·카드·말풍선에서 같이 쓴다. */
 const nameNodes = (p, cls) => [h("span", { class: cls, lang: "ja", text: p.name }), p.yomi && h("span", { class: "yomi", text: p.yomi })];
 
@@ -38,8 +39,9 @@ const FIELDS = [
   { group: "기본", open: true, key: "sex", label: "성별", ko: L.SEX },
   { group: "기본", type: "age" },
   { group: "덕질", open: true, key: "seg", label: "덕질 묶음", ko: segName, sortByName: true,
-    note: "K-POP 묶음은 취미에 K-POP을 적은 사람입니다. 댄스·감상이 대부분이고 공연에 다닌다고 적은 사람은 적습니다. 공연·팬미팅 이야기를 들으려면 '아이돌 덕질' 묶음이나 아래의 '라이브·콘서트·페스'를 고르세요." },
-  { group: "덕질", key: "flags", label: "반드시 언급한 것", hint: "고른 것 전부 해당", ko: L.FLAG, mode: "all", options: Object.keys(L.FLAG) },
+    note: "'K-POP 취미'는 취미에 K-POP을 적은 사람입니다(댄스 연습·감상·가라오케). 굿즈나 최애 활동을 적은 사람은 없습니다. 팬 활동을 하는 사람은 '아이돌 덕질'에 있고, 어떤 아이돌인지는 원본에 적혀 있지 않습니다." },
+  { group: "덕질", key: "flags", label: "반드시 언급한 것", hint: "고른 것 전부 해당", ko: L.FLAG, mode: "all", options: Object.keys(L.FLAG),
+    note: "즐기는 방식으로도 좁힐 수 있습니다: 가서 봄 / 영상·방송으로 봄 / SNS / 굿즈 / 댄스 / 가라오케. 콘셉트 반응을 볼 때는 방식이 다른 사람을 섞어야 반응이 갈립니다." },
   { group: "지역", key: "metro", label: "권역", options: METROS },
   { group: "지역", key: "region", label: "도도부현", ko: L.REGION },
   { group: "생활", key: "tier", label: "직업 규모", options: TIERS },

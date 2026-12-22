@@ -14,7 +14,7 @@ POOL = ROOT / "data/pool/fan_pool_18_35.parquet"
 GROUPS = ROOT / "data/panel/groups"
 
 BIG5 = ["openness", "conscientiousness", "extraversion", "agreeableness", "neuroticism"]
-FLAGS = ["f_kpop", "f_kculture", "f_idol", "f_oshi", "f_anime_game", "f_goods", "f_live", "f_dance"]
+FLAGS = ["f_kpop", "f_kculture", "f_idol", "f_oshi", "f_anime_game", "f_goods", "f_live", "f_video", "f_sns", "f_sing", "f_dance"]
 # 여러 값을 고르는 조건 (고른 값 중 하나에 해당하면 통과)
 IN_COLS = ["sex", "metro", "region", "marital_status", "education_level", "job_tier", "industry",
            "fan_segment"] + [f"{t}_label" for t in BIG5]

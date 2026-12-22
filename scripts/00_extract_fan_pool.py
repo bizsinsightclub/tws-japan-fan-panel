@@ -12,6 +12,11 @@ c = duckdb.connect()
 # 덕질 근거는 '취미'·'취미 목록'·'가치관 태그(推し活)'·'예술 취향 서술'에서만 찾는다.
 # 다른 서술문까지 뒤지면 "〜を推し、"(밀다·권하다) 같은 동사나 "即興ゲーム"가 덕질로 잘못 잡힌다 (2026-12-21 수정).
 OSHI = "推し(活|アイドル|メン|グッズ|キャラ|ライブ|曲|事|ごと|の|が|を|に|は|と)"
+# '라이브'는 공연에 가는 것만 센다. 방송·영상 시청, 본인의 라이브 방송·라이브 페인팅, 만담 라이브, 푸드 페스는 뺀다 (2026-12-22 수정:
+# K-POP 묶음의 라이브 언급 20명이 실제로는 스트리밍·만담이었다). DuckDB 정규식은 앞뒤 조건을 못 써서 먼저 지우고 찾는다.
+NOT_LIVE = ("ドライブ|ライブラリ|オンラインライブ|(お笑い|漫才|コメディ|落語)の?ライブ|"
+            "インスタライブ|ライブ(配信|映像|ストリーミング|視聴|放送|中継|カメラ|コマース|ペイン|パフォーマンス|ビジュアル|感)|カフェス|(フード|アート|グルメ|ビール)フェス")
+FAN = "(アイドル|推し|ファン|K[-‐‑‒–—―－]?POP)"  # 영상·SNS 가 덕질 이야기인지 보려고 가까이에 이 말이 있는지 확인한다
 c.sql(f"""
 create table pool as
 with base as (
@@ -27,7 +32,10 @@ with base as (
     (regexp_matches(_e, '{OSHI}') or contains(aspects, '推し活'))    as f_oshi,
     regexp_matches(_h, 'アニメ|声優|漫画|マンガ|ゲーム|VTuber')        as f_anime_game,
     regexp_matches(_e, 'グッズ|ぬい')                                 as f_goods,
-    regexp_matches(replace(replace(_e,'ドライブ',''),'ライブラリ',''), 'ライブ|コンサート|フェス') as f_live,
+    regexp_matches(regexp_replace(_e, '{NOT_LIVE}', '', 'g'), 'ライブ|コンサート|フェス') as f_live,
+    regexp_matches(_e, 'ライブ(配信|映像|ストリーミング|視聴|ビューイング)|オンラインライブ|{FAN}[^。]{{0,14}}(動画|映像|配信|MV)') as f_video,
+    regexp_matches(_e, '{FAN}[^。]{{0,14}}SNS|SNS[^。]{{0,14}}{FAN}')   as f_sns,
+    regexp_matches(_h, 'カラオケ')                                     as f_sing,
     contains(_h, 'ダンス')                                           as f_dance
   from base
 )
@@ -52,7 +60,7 @@ where f_kpop or f_idol or f_oshi   -- 한국어 학습·한국 요리만 언급�
 c.sql(f"copy pool to '{OUT}.parquet' (format parquet)")
 # 엑셀에서 열어볼 수 있는 가벼운 목록 (긴 서술문 제외)
 c.sql(f"""copy (select uuid, fan_segment, sex, age, age_band, region, metro, marital_status, education_level,
-  occupation, job_tier, f_kpop, f_kculture, f_idol, f_oshi, f_anime_game, f_goods, f_live, f_dance, f_saver,
+  occupation, job_tier, f_kpop, f_kculture, f_idol, f_oshi, f_anime_game, f_goods, f_live, f_video, f_sns, f_sing, f_dance, f_saver,
   f_age_mismatch, aspects, hobbies_and_interests, persona from pool order by fan_segment, sex, age)
   to '{OUT}_list.csv' (header, delimiter ',')""")
 
