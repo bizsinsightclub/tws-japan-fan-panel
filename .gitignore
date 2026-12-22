@@ -9,3 +9,5 @@ __pycache__/
 .playwright-mcp/
 .omc/
 .env
+# 카드 사진: 저작권이 소속사에 있다. research/tws-cards/make_images.py 로 다시 만든다.
+research/tws-cards/img/

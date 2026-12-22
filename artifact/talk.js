@@ -15,7 +15,7 @@ const JA_TIER = { "학생": "学生", "중소": "中小企業", "중견": "中�
 
 // ctl: 답을 받는 동안만 있다. where: 그때 일을 시킨 화면(tk 대화, wr 정리). asking: 지금 묻는 중인 준비한 질문. stuck: 답을 거절당한 참가자
 // unsaved: 저장소에 아직 못 넣은 대화(id → 기록). 화면이 열려 있는 동안 홈 목록에 남겨 잃어버리지 않게 한다
-const talk = { ctl: null, sessions: [], where: "tk", asking: null, stuck: null, unsaved: new Map(), saving: new Map(), draft: null }; // unsaved: 저장하지 못한 대화, saving: 저장했지만 목록에 아직 안 온 대화, draft: 시작 전에 두고 온 질문
+const talk = { ctl: null, sessions: [], where: "tk", asking: null, stuck: null, sent: [], unsaved: new Map(), saving: new Map(), draft: null }; // unsaved: 저장하지 못한 대화, saving: 저장했지만 목록에 아직 안 온 대화, draft: 시작 전에 두고 온 질문, sent: 마지막 호출에 함께 보낸 사진의 id
 
 // ── 참가자에게 주는 지침 ────────────────────────────────────────────────────
 // CLAUDE.md 4-C 의 과잉 협조 방지 문구("下に書かれていること…作りません", "企画や商品…むやみに褒めません")와 가설 블라인드를 지킨다: 조사 목적은 어디에도 쓰지 않는다.
@@ -327,8 +327,13 @@ function newSession() {
 
 /** 자료를 봐야 답할 수 있는 질문인가 */
 const needsCard = (text) => text.includes("이 자료") || PRESET.sets.some((x) => x.questions.some((q) => q.card && q.text === text.trim()));
-/** 입력칸에 붙인 자료를 뺀다. 자료를 보고 답하라는 질문이 손대지 않은 채 남으면 같이 비운다. */
+/** 다음 질문에 붙인 자료를 뺀다. 1:1에서 자료를 보고 답하라는 질문이 손대지 않은 채 남으면 같이 비운다. */
 function dropCard() {
+  if (flow.mode === "fgd" && !flow.attach) { // 질문 목록에서 붙여 둔 자료
+    const q = nextQuestion();
+    if (q) planned()[q.i].cardId = null;
+    if (flow.session && flow.session.turns.length && !talk.ctl) saveSession(flow.session);
+  }
   const clear = flow.mode === "1on1" && untouched() && needsCard($("tk-input").value);
   flow.attach = null;
   if (clear) {
@@ -344,7 +349,8 @@ function attachCard(c, keep) {
   if (flow.mode === "fgd") {
     const q = openQ(list[flow.edit]) ? list[flow.edit] : flow.session ? null : list.find((x) => openQ(x) && x.text.trim());
     if (!q && fresh()) return toast("질문을 먼저 적으면 자료를 붙일 수 있어요.");
-    const put = (was) => (was === c.id && !keep ? null : c.id);
+    const put = (was) => (was === c.id && !keep ? null : c.id), next = nextQuestion();
+    if (!q && !input.value.trim() && next && next.cardId === c.id) return keep ? renderComposer() : dropCard(); // 직접 쓰는 질문이 있으면 준비한 질문의 자료는 건드리지 않는다
     if (q) q.cardId = put(q.cardId);
     else flow.attach = put(flow.attach);
     return renderComposer();
@@ -386,16 +392,20 @@ function renderCardSide() {
   repaint($("tk-cards"), sideTop("tk-cards", "보여 줄 자료"),
     h("p", { class: "caption", text: cards.length ? "누르면 질문과 함께 보여 줘요." : cardsLoaded || !db ? "아직 자료 카드가 없어요." : "자료를 불러오는 중이에요." }),
     list.length && h("ul", { class: "picks" }, list.map((c) => h("li", {}, h("button", { type: "button", class: "pick", "data-k": "c" + c.id, "aria-pressed": shown.has(c.id) ? null : String(on === c.id), onclick: () => (shown.has(c.id) ? previewCard(c) : attachCard(c)) },
-      c.image ? h("img", { src: imgSrc(c.image), alt: "", loading: "lazy" }) : h("span", { class: "no-img" }), h("span", {}, String(c.title), shown.has(c.id) ? h("span", { class: "caption seen", text: "✓ 봄" }) : on === c.id && h("span", { class: "caption on", text: flow.mode !== "fgd" ? "붙임" : fresh() ? "첫 질문에 붙임" : "다음 질문에 붙임" })))))),
+      thumb(c), h("span", {}, String(c.title), shown.has(c.id) ? h("span", { class: "caption seen", text: "✓ 봄" }) : on === c.id && h("span", { class: "caption on", text: flow.mode !== "fgd" ? "질문에 붙임" : fresh() ? "첫 질문에 붙임" : "다음 질문에 붙임" })))))),
     h("div", {}, btn(cards.length ? `모두 보기 (${cards.length})` : "새 카드 쓰기", () => (cards.length ? pickCard((c) => attachCard(c, true)) : (closeSides(), openCards())), "", { "data-k": "all" })));
 }
 
-/** 질문에 붙인 자료 한 줄: 무엇이 먼저 나가는지, 내용 보기, 빼기 */
-function attachedLine(id, drop) {
-  const c = cards.find((x) => x.id === id), name = c ? c.title : "";
-  return [h("span", { class: "attached", text: c ? `먼저 보여 줄 자료: ${name}${c.image && (c.image.sample || !imgLimits) ? " (그림 없이 글로 전달돼요)" : ""}` : cardsLoaded ? "붙인 자료가 목록에 없어요" : "자료를 불러오는 중이에요" }),
-    c && h("button", { type: "button", class: "mini", text: "내용 보기", "aria-label": `자료 ${name} 내용 보기`, onclick: () => previewCard(c) }),
-    h("button", { type: "button", class: "mini", text: "빼기", "aria-label": `자료 ${name} 빼기`, onclick: drop })].filter(Boolean);
+/** 다음 질문과 함께 나갈 자료 한 칸: 사진, 제목, 무엇이 전달되는지, 빼기. 바뀐 것이 없으면 그대로 둔다(글자를 칠 때마다 사진이 깜빡이지 않게). */
+function renderAttached(id) {
+  const box = $("tk-attached"), c = cards.find((x) => x.id === id), name = c ? String(c.title) : cardsLoaded ? "붙인 자료가 목록에 없어요" : "자료를 불러오는 중이에요";
+  const how = !c ? "" : !c.image ? "글을 먼저 보고 답해요" : imgLimits !== undefined && !canSend(c.image) ? "사진은 보낼 수 없어 글만 보고 답해요" : "사진과 글을 먼저 보고 답해요";
+  const key = id ? [id, name, how, c && c.image && c.image.id].join("|") : "";
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const text = h("span", { class: "row-text" }, h("span", { class: "caption", text: "같이 보여 줄 자료" }), h("span", { class: "nm", text: name }), h("span", { class: "caption", text: how }));
+  box.replaceChildren(...(id ? [c ? h("button", { type: "button", class: "att-open", "aria-label": `자료 ${name} 내용 보기`, onclick: () => previewCard(cards.find((x) => x.id === id) || c) }, thumb(c), text) : text,
+    h("button", { type: "button", class: "btn att-x", "aria-label": `자료 ${name} 빼기`, onclick: () => { dropCard(); ($("tk-input").hidden ? $("tk-send") : $("tk-input")).focus(); } }, h("span", { "aria-hidden": "true", text: "✕ " }), "빼기")] : []));
 }
 
 /** 질문 한 줄. 1:1은 누르면 입력칸에 들어가고, 좌담회는 누르면 그 자리에서 고친다. */
@@ -477,7 +487,7 @@ const isPass = (ja) => /^[（(]?\s*パス\s*[）)]?[。.]?$/.test(ja.trim());
 function bubble(turn) {
   if (turn.kind === "card") {
     const c = turn.card;
-    return { box: h("div", { class: "shown" }, h("p", { class: "caption", text: "보여 준 자료" }), h("h3", { text: String(c.title) }), h("p", { text: String(c.body) }), c.image && h("img", { src: imgSrc(c.image), alt: `자료 이미지: ${c.title}`, loading: "lazy" }), c.image && c.image.sample && h("p", { class: "caption", text: SAMPLE_NOTE })) };
+    return { box: h("div", { class: "shown" }, h("p", { class: "caption", text: "보여 준 자료" }), h("h3", { text: String(c.title) }), cardPhoto(c), c.image ? h("details", {}, h("summary", { class: "mini", text: "함께 준 글 보기" }), h("p", { text: String(c.body) })) : h("p", { text: String(c.body) }), c.image && h("p", { class: "caption", "data-seen": c.id, text: seenText(c.image) })) };
   }
   const p = byId.get(turn.who), mine = turn.who === "user", body = h("div", { class: "msg-body" });
   const flip = h("button", { type: "button", class: "mini", hidden: true, onclick: () => (now.ko ? paint(!body.lang) : addKorean(now.ja)) });
@@ -594,14 +604,15 @@ function renderComposer(typing) {
   input.hidden = !free;
   input.placeholder = fgd ? "직접 묻고 싶은 것이 있으면 적어 주세요." : "물어볼 말을 적어 주세요. 한국어로 적으면 돼요.";
   if (free) grow(input);
-  $("tk-attached").replaceChildren(...(flow.attach && free ? attachedLine(flow.attach, dropCard) : []));
+  renderAttached(!busy && act.kind === "next" ? act.q && act.q.cardId : free ? flow.attach : null);
+  const left = busy || (act.kind === "wrap" && (act.note || !seats().length)) ? 0 : leftOut(act.kind === "rest" ? null : act.q ? act.q.cardId : flow.attach); // 질문을 다 물은 뒤에도 파고들기가 남아 있다
   const hint = start && !fgd ? `적힌 질문을 그대로 물어도 되고 고쳐 써도 돼요. ${USAGE}` : "";
-  if (!busy) $("tk-note").textContent = [start && talk.note, act.note || (s && s.unsaved ? UNSAVED : talk.note) || hint, s && s.calls && `지금까지 Claude ${s.calls}회 불렀어요.`].filter((x, i, all) => x && all.indexOf(x) === i).join(" ");
+  if (!busy) $("tk-note").textContent = [start && talk.note, act.note || (s && s.unsaved ? UNSAVED : talk.note) || hint, left > 0 && `앞에서 보여 준 사진 ${left}장은 이번 답에 함께 보낼 수 없어, 그 자료는 글만 보내요.`, s && s.calls && `지금까지 Claude ${s.calls}회 불렀어요.`].filter((x, i, all) => x && all.indexOf(x) === i).join(" ");
   else if (talk.where === "wr") $("tk-note").textContent = "대화를 정리하고 있어요. 다 되면 이어서 물을 수 있어요.";
 
   const lead = [], q = nextQuestion(), chip = (text, onclick) => h("button", { type: "button", class: "chip", text, onclick });
   if (!busy && fgd) {
-    if (act.kind === "next" && act.q) lead.push(h("p", {}, h("b", { text: start || !s.round ? "첫 질문" : "다음 질문" }), act.q.text, !flow.attach && act.q.cardId && h("span", { class: "caption", text: cardOf(act.q) ? ` (자료 '${cardOf(act.q).title}'를 먼저 보여 줘요)` : " (붙인 자료가 목록에 없어요)" })));
+    if (act.kind === "next" && act.q) lead.push(h("p", {}, h("b", { text: start || !s.round ? "첫 질문" : "다음 질문" }), act.q.text));
     const stuck = act.kind === "rest" && pending(s, hereOf(s)).find((p) => p.uuid === talk.stuck);
     if (stuck) lead.push(btn(`${nameOf(stuck)} 님은 건너뛰기`, () => skip(stuck)));
     if (act.kind === "own" && act.off) lead.push(h("p", { text: "준비한 질문이 없어요. 첫 질문을 아래에 적어 주세요." }));
@@ -658,7 +669,7 @@ function errorText(e) {
   if (code === "rate_limited") return "Claude 사용량 제한에 걸렸어요. 잠시 뒤 다시 눌러 주세요.";
   if (code === "session_expired") return "로그인이 만료됐어요. 다시 로그인한 뒤 눌러 주세요.";
   if (code === "refused") return talk.stuck ? "이 사람의 답을 받지 못했어요. 다시 누르거나, 이 사람을 건너뛸 수 있어요." : "Claude가 이 질문에는 답하지 않았어요. 질문을 바꿔 보세요.";
-  if (["image_rejected", "images_unavailable"].includes(code)) return "자료의 이미지를 보내지 못했어요. 다시 누르면 글만 보내요.";
+  if (["image_rejected", "images_unavailable", "image_lost"].includes(code)) return "자료의 이미지를 보내지 못했어요. 다시 누르면 그 자료는 글만 보내요.";
   if (code === "prompt_too_large") return "대화가 너무 길어졌어요. 새로 시작해 주세요.";
   return "답을 받지 못했어요. 다시 눌러 주세요.";
 }
@@ -707,7 +718,15 @@ async function run(where, work) {
   $("tk-live").textContent = "";
   where === "tk" ? renderComposer() : renderWrap();
   let failed = false;
-  try { await work(); } catch (e) { failed = true; talk.note = errorText(talk.ctl.signal.aborted ? { code: "cancelled" } : e); talk.ctl.abort(); if (e && ["images_unavailable", "image_rejected"].includes(e.code)) imgLimits = null; }
+  try { if (imgLimits === undefined) await askLimits(); await work(); } catch (e) {
+    const code = e && e.code, s = flow.session;
+    failed = true;
+    talk.note = errorText(talk.ctl.signal.aborted ? { code: "cancelled" } : e);
+    talk.ctl.abort();
+    if (code === "images_unavailable") imgLimits = null;
+    if (code === "image_rejected") lostImages.add(talk.sent.at(-1)); // 앞의 사진들은 이미 받아들여졌으므로 새로 더한 것을 뺀다
+    if (["images_unavailable", "image_rejected", "image_lost"].includes(code)) noteSeen(s.turns.slice(s.turns.findLastIndex((t) => t.kind === "say") + 1), sendable(s.turns)); // 아직 아무도 답하지 않은 자료
+  }
   Object.assign(talk, { ctl: null, asking: null });
   settle();
   $("tk-live").textContent = failed ? "" : where === "tk" ? "답이 왔어요." : "정리가 끝났어요.";
@@ -732,30 +751,28 @@ function loadDetail(uuid) {
   return detailChunks.get(key).then((m) => m.get(uuid) || {});
 }
 
-/** 카드 한 장을 글로. ref 는 같이 보낸 이미지의 번호를 붙여 준다(없으면 이미지가 있다는 말만). */
-const cardText = (c, ref) => `「${c.title}」\n${c.body}${c.image && !c.image.sample ? "\n" + (ref ? ref(c) : "（画像あり）") : ""}`;
+/** 보여 준 자료 한 장을 글로. ref 는 같이 보낸 이미지의 번호를 붙여 준다(없으면 이미지가 있다는 말만). */
+const cardText = (c, ref) => `「${c.title}」\n${c.body}${c.image && !unsent(c.image) ? "\n" + (ref ? ref(c) : "（画像あり）") : ""}`;
 
-/** 이번 호출에 필요한 것: 본인에 대한 글 + 같이 보낼 이미지(이 사람이 이미 아는 자료와 이 대화에서 보여 준 자료의 것).
- *  호출은 기억이 없으므로 보여 준 자료와 이미지를 매번 다시 보낸다. 이것이 대화 중의 기억이다. */
+/** 이번 호출에 필요한 것: 본인에 대한 글 + 같이 보낼 이미지(이 대화에서 보여 준 자료의 것).
+ *  호출은 기억이 없으므로 보여 준 자료와 이미지를 매번 다시 보낸다. 이것이 대화 중의 기억이다.
+ *  전부터 아는 자료는 글만 넣는다: 열성 팬은 열 장이 넘어 답할 때마다 사진을 모두 보내면 느리고 사용량이 커진다. */
 async function material(s, p) {
-  const got = [], level = levelOf(p); // 답을 기다리는 사이에 아는 정도를 바꿔도, 이 호출은 지금 값으로 하고 문서에도 이 값을 남긴다
-  if (imgLimits) {
-    for (const c of [...knownCards(p, level), ...s.turns.filter((t) => t.kind === "card").map((t) => t.card)]) {
-      if (!c.image || c.image.sample || got.some((x) => x.id === c.image.id)) continue;
-      const blob = await cardBlob(c.image).catch(() => null);
-      if (blob) got.push({ id: c.image.id, blob });
-    }
-  }
-  const use = imgLimits ? got.slice(-imgLimits.maxCount) : []; // 상한을 넘으면 최근 것만
-  const ref = (c) => { const i = use.findIndex((x) => x.id === c.image.id); return i >= 0 ? `（画像${i + 1}）` : "（画像あり。ここでは表示されていません）"; };
-  return { sheet: await profile(p, ref, level), images: use.map((x) => x.blob), ref, level };
+  const sent = sendable(s.turns), signal = talk.ctl.signal, level = levelOf(p); // 답을 기다리는 사이에 아는 정도를 바꿔도, 이 호출은 지금 값으로 하고 문서에도 이 값을 남긴다
+  talk.sent = sent;
+  const got = await Promise.race([Promise.allSettled(sent.map((id) => cardBlob({ id }))), new Promise((_, stop) => signal.addEventListener("abort", () => stop({ code: "cancelled" })))]); // 사진을 기다리는 중에도 멈출 수 있게
+  const lost = sent.filter((_, i) => got[i].status === "rejected");
+  if (lost.length) { lost.forEach((id) => lostImages.add(id)); throw { code: "image_lost" }; } // 사진 없이 조용히 묻지 않는다. 다시 누르면 글만 보낸다
+  const images = got.map((x) => x.value);
+  const ref = (c) => { const i = sent.indexOf(c.image.id); return i >= 0 ? `（画像${i + 1}）` : "（画像あり。ここでは表示されていません）"; };
+  return { sheet: await profile(p, level), images, sent, ref, level };
 }
 
 /** 답할 때의 아는 정도를 대화에 남긴다. 나중에 바꿔도 문서에는 그때의 값이 적힌다. */
 const noteLevel = (s, p, level) => { const had = ((s.levels ||= {})[p.uuid] ||= []); if (had.at(-1) !== level) had.push(level); };
 
 /** 한 사람의 시트. 덕질을 맨 앞에, 돈은 참고로 맨 뒤에 둔다. */
-async function profile(p, ref, level = levelOf(p)) {
+async function profile(p, level = levelOf(p)) {
   const known = knownCards(p, level);
   const d = await loadDetail(p.uuid).catch(() => ({}));
   const line = (label, v) => (v ? `${label}: ${v}\n` : "");
@@ -769,7 +786,7 @@ ${line("価値観・生活", p.aspects.join("、"))}
 ${p.fandom.length ? p.fandom.map((s) => "- " + s).join("\n") : "- 推し活をしている（くわしい記述はない）"}
 ${line("趣味", p.hobbies)}${line("趣味リスト", d.hobby_list)}${level ? `
 ■ このインタビューの前から知っていること: ${PRESET.subject}（${JA_AWARE[level]}）
-${known.map((c) => "- " + cardText(c, ref)).join("\n")}
+${known.map((c) => `- 「${c.title}」\n${c.body}`).join("\n")}
 ` : ""}
 ■ 人となり
 ${line("ひとこと", p.persona)}${line("くわしく", d.detailed)}${line("文化的背景", d.culture)}${line("遠出・旅行", d.travel)}${line("仕事ぶり", d.work)}
@@ -792,7 +809,7 @@ function usedPhrases(turns) {
 function cardTurn(s, cardId, round) {
   const c = cardId && cards.find((x) => x.id === cardId);
   if (!c || s.turns.some((t) => t.kind === "card" && t.card.id === c.id)) return null;
-  return { who: "user", kind: "card", ja: "", ko: "", ...(round ? { round } : {}), card: { id: c.id, title: String(c.title), body: String(c.body), image: c.image || null } };
+  return { who: "user", kind: "card", ja: "", ko: "", ...(round ? { round } : {}), card: { id: c.id, title: String(c.title), body: String(c.body), image: c.image ? { ...c.image, ...(canSend(c.image) ? {} : { unsent: true }) } : null } };
 }
 
 // ── 1:1 ─────────────────────────────────────────────────────────────────────
@@ -826,6 +843,7 @@ function sendQuestion(text, cardId, qi) {
       const given = await material({ turns: past }, p);
       const reply = await speak(interviewTurns(p, past, given, usedPhrases(s.turns)), live, shown[shown.length - 1], given.images); // 카드가 길어도 질문과 답이 함께 보이게 질문을 기준으로 잡는다
       noteLevel(s, p, given.level);
+      noteSeen(past, given.sent);
       s.turns.push(...add, { who: p.uuid, kind: "say", ...reply });
       if (plan) plan.asked = true;
       saveSession(s);
@@ -926,10 +944,11 @@ function runRound(kind) {
     for (const [i, p] of order.entries()) {
       $("tk-note").textContent = `${here.length}명 중 ${here.length - order.length + i}명이 답했어요. 다음은 ${nameOf(p)} 님이에요.`;
       const memo = s.turns.find((t) => t.kind === "memo" && t.who === p.uuid), live = addTurn({ who: p.uuid, kind: "say", ja: "", ko: "" });
-      const { sheet, images, ref, level } = await material(s, p);
+      const { sheet, images, sent, ref, level } = await material(s, p);
       talk.stuck = null;
       const reply = await speak(`${rulesFor(p, false, level)}\n\n${FGD_RULES}\n\n${sheet}\n\n【場面】グループインタビュー。テーマ: ${s.topic}\n参加者: ${nameList(here)}\n【あなたの最初のメモ（他の人は見ていない）】\n${memo ? memo.ja : "（なし）"}\n\n【これまでの記録】\n${transcript(s, ref, p.uuid)}${usedPhrases(s.turns)}\n\nあなた（${p.name}）の番です。直前の司会の問いかけに答えてください。`, live, anchor, images).catch((e) => { if (e && e.code === "refused") talk.stuck = p.uuid; throw e; });
       noteLevel(s, p, level);
+      noteSeen(s.turns, sent);
       s.turns.push({ who: p.uuid, kind: "say", round: s.round, ...reply });
       saveSession(s);
     }
@@ -1055,7 +1074,7 @@ function sessionBlocks(s, pics = new Map()) {
   for (const t of s.turns) {
     if (t.kind === "memo" || t.kind === "summary") continue;
     if (t.round && t.round !== round) { round = t.round; out.push({ s: "H2", text: `질문 ${round}` }); }
-    if (t.kind === "card") out.push({ s: "Ask", keep: true, runs: [{ text: "보여 준 자료   ", b: true, color: makeDocx.ACCENT }, { text: t.card.title, b: true }] }, { text: t.card.body }, t.card.image && (pics.has(t.card.image.id) ? { image: pics.get(t.card.image.id), alt: `자료 이미지: ${t.card.title}` } : { s: "Label", text: "(이미지가 함께 제시됐으나 문서에는 넣지 못했습니다)" }), t.card.image && t.card.image.sample && { s: "Label", text: "(예시 그림: 참가자에게는 글만 전달했습니다)" });
+    if (t.kind === "card") out.push({ s: "Ask", keep: true, runs: [{ text: "보여 준 자료   ", b: true, color: makeDocx.ACCENT }, { text: t.card.title, b: true }] }, { text: t.card.body }, t.card.image && (pics.has(t.card.image.id) ? { image: pics.get(t.card.image.id), alt: `자료 이미지: ${t.card.title}` } : { s: "Label", text: "(사진을 불러오지 못해 문서에는 넣지 못했습니다)" }), t.card.image && (unsent(t.card.image) || t.card.image.partly || t.card.image.from) && { s: "Label", text: [t.card.image.from && `사진: ${t.card.image.from}`, unsent(t.card.image) ? "참가자에게는 글만 전달했습니다" : t.card.image.partly && "뒤의 답 일부에는 글만 전달했습니다"].filter(Boolean).join(" · ") });
     else if (t.kind !== "q") out.push(...said(t));
     else out.push({ s: "Ask", keep: true, runs: [{ text: t.who === "mod" ? "사회자   " : "질문   ", b: true, color: makeDocx.ACCENT }, { text: t.ko || t.ja }] }, t.ko && { s: "Ko", ja: true, text: t.ja });
   }

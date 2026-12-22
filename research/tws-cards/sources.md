@@ -55,3 +55,9 @@
 
 S37·S38 과 S3 의 작품별 상세, S9 의 2~7쪽은 화면이 스크립트로 그려져 처음에는 열지 못했고, 브라우저로 다시 열어 확인했다.
 Q6 의 나머지 출처(카드에 쓰지 않은 장면)는 `raw/q6.md` 에 문장마다 적혀 있다.
+
+## 카드 사진의 출처 (2026-12-23 확인)
+
+- TWS JAPAN OFFICIAL SITE (tws-official.jp): 단체·멤버 사진, 재킷 11장, 팬미팅·투어 포스터, 팝업·굿즈 사진. 파일 주소는 `make_images.py` 에 있다.
+- 공식 유튜브 HYBE LABELS (@HYBELABELS) 뮤직비디오의 대표 화면과 영상 속 화면: plot https://www.youtube.com/watch?v=hVAc1Vf2ITU, sn https://www.youtube.com/watch?v=NRgZuuwD2WY, last https://www.youtube.com/watch?v=-XHCYeCGlgw, try https://www.youtube.com/watch?v=Csaj3X6PKxY, over https://www.youtube.com/watch?v=TzbGBkEh9ms, hajime https://www.youtube.com/watch?v=l_XsIzsGK4M, you https://www.youtube.com/watch?v=MiO16KlMPaU, call https://www.youtube.com/watch?v=3MPUCncZBR0, svt https://www.youtube.com/watch?v=-GQg25oP0S4. 채널 이름은 유튜브 oEmbed 로 확인했다.
+- 사진의 권리는 PLEDIS Entertainment / HYBE 에 있다. 저장소에는 올리지 않고 주소만 남긴다. 언론사 사진은 쓰지 않았다.

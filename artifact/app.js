@@ -667,7 +667,7 @@ async function start(saved) {
   claudeFn.then((fn) => {
     sample = fn || null;
     refresh();
-    if (sample) sample.limits().then((l) => { imgLimits = (l && l.images) || null; renderCards(); }, () => {});
+    if (sample) askLimits().then(() => { renderCards(); refresh(); });
   });
 }
 
