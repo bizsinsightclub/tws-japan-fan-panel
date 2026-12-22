@@ -1,5 +1,5 @@
-// TWS 일본 팬 패널 — 단계 이동(홈 → 1 사람 → 2 질문 → 3 대화 → 4 정리)과 홈·사람 화면.
-// 질문·대화·정리는 talk.js, 자료 카드는 cards.js 에 있다. 화면 문구와 빠른 조건은 preset.js, 화면 기준은 DESIGN.md.
+// TWS 일본 팬 패널 — 단계 이동(홈 → 1 사람 → 2 대화 → 3 정리)과 홈·사람 화면.
+// 대화·정리는 talk.js, 자료 카드는 cards.js 에 있다. 화면 문구와 빠른 조건은 preset.js, 화면 기준은 DESIGN.md.
 // 데이터(pool.json)와 저장된 기록은 모두 남이 쓴 값으로 취급한다: 화면에는 textContent 로만 넣는다.
 "use strict";
 
@@ -27,7 +27,7 @@ const btn = (text, onclick, cls, attrs) => h("button", { type: "button", class: 
 /** 화면 아래에 잠깐 뜨는 한마디 */
 let toastTimer;
 function toast(text) {
-  ([...document.querySelectorAll("dialog[open]")].pop() || document.body).append($("toast")); // 창이 열려 있으면 그 안에 띄워야 가려지지 않는다
+  ([...document.querySelectorAll("dialog[open], .side:popover-open")].pop() || document.body).append($("toast")); // 창이 열려 있으면 그 안에 띄워야 가려지지 않는다
   $("toast").textContent = text;
   $("toast").hidden = !text;
   clearTimeout(toastTimer);
@@ -98,8 +98,8 @@ let translating = null, trNote = { uuid: null, text: "" }, showTr = true; // 번
 const translations = new Map(); // uuid → { fandom, hobbies, persona, finance } 한국어 번역
 
 // ── 단계 이동 ────────────────────────────────────────────────────────────────
-const STEPS = [["people", "사람"], ["ask", "질문"], ["talk", "대화"], ["wrap", "정리"]];
-const blankFlow = (mode) => ({ mode, step: "home", far: 0, pick: null, off: [], set: PRESET.sets[0].id, drafts: {}, topic: "", questions: [], ai: true, session: null, qi: null, attach: null, scroll: {} });
+const STEPS = [["people", "사람"], ["talk", "대화"], ["wrap", "정리"]];
+const blankFlow = (mode) => ({ mode, step: "home", far: 0, pick: null, off: [], set: PRESET.sets[0].id, drafts: {}, topic: "", questions: [], ai: true, session: null, qi: null, attach: null, edit: null, scroll: {} }); // qi: 입력칸에 넣은 준비한 질문, attach: 다음 질문에 붙인 자료, edit: 펼쳐서 고치는 좌담회 질문
 let flow = blankFlow(null);
 const stepNo = (s) => STEPS.findIndex(([k]) => k === s);
 
@@ -113,33 +113,36 @@ function go(step) {
   renderSteps();
   render();
   const y = flow.scroll[step];
-  window.scrollTo(0, y != null ? y : step === "talk" ? document.documentElement.scrollHeight : 0);
-  const title = $("view-" + step).querySelector("h1");
+  window.scrollTo(0, y != null ? y : step === "talk" && flow.session ? document.documentElement.scrollHeight : 0);
+  const title = [...$("view-" + step).querySelectorAll("h1")].find((el) => el.getClientRects().length);
   if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
 }
-const RENDER = { home: () => renderHome(), people: () => renderPeople(), ask: () => renderAsk(), talk: () => renderTalk(), wrap: () => renderWrap() };
+const RENDER = { home: () => renderHome(), people: () => renderPeople(), talk: () => renderTalk(), wrap: () => renderWrap() };
 const render = () => RENDER[flow.step]();
 /** 저장소나 연결 상태가 바뀌었을 때. 답을 받는 중이거나 글을 쓰는 중인 자리는 건드리지 않는다. */
 function refresh() {
   if (!pool.length || talk.ctl) return;
-  flow.step === "ask" ? paintAsk() : render();
+  flow.step === "talk" ? renderComposer() : render(); // 대화 기록까지 다시 그리면 펼쳐 둔 것이 접히고 읽던 자리를 잃는다
   refreshSheet();
 }
 
 function renderSteps() {
   const at = stepNo(flow.step);
   $("steps").replaceChildren(...(at < 0 ? [] : [
+    h("button", { type: "button", class: "step home", text: "홈", onclick: () => go("home") }),
     at > 0 && h("button", { type: "button", class: "step back", text: "이전 단계", onclick: () => go(STEPS[at - 1][0]) }),
     ...STEPS.map(([k, name], i) => h("button", { type: "button", class: "step" + (i < at ? " done" : ""), disabled: i > flow.far && i !== at, "aria-current": i === at ? "step" : null, onclick: () => i !== at && go(k) },
-      h("span", { class: "of", text: `${i + 1}/4 ` }), h("span", { class: "no", text: i < at ? "✓ " : `${i + 1} ` }), name))].filter(Boolean)));
+      h("span", { class: "of", text: `${i + 1}/${STEPS.length} ` }), h("span", { class: "no", text: i < at ? "✓ " : `${i + 1} ` }), name))].filter(Boolean)));
 }
 
 /** 새로 시작: 홈의 큰 버튼 둘 */
 function begin(mode, pick) {
   if (talk.ctl) return toast("지금 답을 받고 있어요. 다 받은 뒤에 눌러 주세요.");
+  leaveSession();
   flow = blankFlow(mode);
   loadSet(flow.set);
-  if (pick) { flow.pick = pick.uuid; return go("ask"); }
+  $("tk-input").value = "";
+  if (pick) { flow.pick = pick.uuid; return openTalk(); }
   go("people");
 }
 
@@ -159,10 +162,11 @@ function refreshSheet() {
 
 // ── 홈 ───────────────────────────────────────────────────────────────────────
 function renderHome() {
-  const list = sessionList(), ready = flow.mode && !flow.session && flow.far >= 1 && seats(); // 질문을 정하다가 홈에 온 경우
-  $("resume").hidden = !list.length && !(ready && ready.length);
-  $("resume-list").replaceChildren(...(ready && ready.length ? [h("li", {}, h("button", { type: "button", class: "row", onclick: () => go("ask") },
-    h("span", { class: "row-text" }, h("span", { class: "nm", text: "쓰던 질문으로 돌아가기" }), h("span", { class: "row-meta", text: `${flow.mode === "fgd" ? `좌담회 ${ready.length}명` : `${nameOf(ready[0])} 님과 1:1`} · 아직 시작 전` })), h("span", { class: "go", "aria-hidden": "true", text: "→" })))] : []), ...list.slice(0, 5).map(sessionRow));
+  const list = sessionList();
+  const drafts = [flow.mode && !flow.session && flow.far >= 1 && [flow, () => go("talk")], talk.draft && [talk.draft.flow, openDraft]].filter((d) => d && seatsOf(d[0]).length); // 시작하지 않고 홈에 온 질문, 그 전에 두고 온 질문
+  $("resume").hidden = !list.length && !drafts.length;
+  $("resume-list").replaceChildren(...drafts.map(([f, open]) => h("li", {}, h("button", { type: "button", class: "row", onclick: open },
+    h("span", { class: "row-text" }, h("span", { class: "nm", text: "쓰던 질문으로 돌아가기" }), h("span", { class: "row-meta", text: `${f.mode === "fgd" ? `좌담회 ${seatsOf(f).length}명` : `${nameOf(seatsOf(f)[0])} 님과 1:1`} · 아직 시작 전` })), h("span", { class: "go", "aria-hidden": "true", text: "→" })))), ...list.slice(0, 5).map(sessionRow));
   $("resume-all").hidden = list.length <= 5;
   $("resume-all").textContent = `지난 대화 ${list.length}개 모두 보기`;
 }
@@ -239,7 +243,8 @@ function buildQuick() {
 }
 
 /** 지금 자리에 앉는 사람들. 대화가 이미 열려 있으면 그 대화의 사람들, keep 은 같은 사람들과 새로 시작할 때. */
-const seats = () => (flow.session ? hereOf(flow.session) : flow.mode === "1on1" ? [byId.get(flow.pick)].filter(Boolean) : flow.keep ? flow.keep.map((u) => byId.get(u)).filter(Boolean) : drawn.filter((p) => !flow.off.includes(p.uuid)));
+const seatsOf = (f) => (f.session ? hereOf(f.session) : f.mode === "1on1" ? [byId.get(f.pick)].filter(Boolean) : f.keep ? f.keep.map((u) => byId.get(u)).filter(Boolean) : drawn.filter((p) => !f.off.includes(p.uuid)));
+const seats = () => seatsOf(flow);
 
 /** list: 불러온 명단의 사람들. 뽑는 방법이 바뀌어도 저장한 사람 그대로 나오고, 조건을 바꾸면 새로 뽑는다. */
 function update(list) {
@@ -306,7 +311,7 @@ function choose(p) {
   if (!(flow.session && flow.session.people[0] === p.uuid)) dropSession();
   flow.pick = p.uuid;
   $("sheet").close();
-  go("ask");
+  openTalk();
 }
 
 // ── 조건 더 보기 ───────────────────────────────────────────────────────────────
@@ -480,7 +485,7 @@ function openPerson(p, back) {
     const fact = (k, ...v) => [h("dt", { text: k }), h("dd", {}, ...v)];
     const picking = flow.step === "people" && flow.mode === "1on1";
     return [
-      back && btn("참가자 목록으로", back, "", { style: "align-self:flex-start" }),
+      back && btn("앞으로 돌아가기", back, "", { style: "align-self:flex-start" }),
       h("section", { class: "sec" },
         h("div", { class: "face-line" }, face(p, "big"), h("p", { class: "caption", text: "AI가 만든 가상 얼굴이에요. 실제 사람이 아니에요." })),
         h("div", { class: "pills" }, p.flags.map((f) => h("span", { class: "pill", text: L.FLAG[f] })), p.frugal && h("span", { class: "pill care", text: "돈에 신중" })),
@@ -616,7 +621,8 @@ async function start(saved) {
   }
   byId = new Map(pool.map((p) => [p.uuid, p]));
   if (saved && saved.state) state = { ...structuredClone(DEFAULT), ...saved.state };
-  if (saved && saved.flow) flow = { ...blankFlow(null), ...saved.flow };
+  if (saved && saved.flow) flow = { ...blankFlow(null), ...saved.flow, step: saved.flow.step === "ask" ? "talk" : saved.flow.step || "home" }; // ask: 질문 단계가 따로 있던 때의 상태
+  settle(); // 첫 답을 받는 도중에 다시 열렸으면 시작 전으로
   buildQuick();
   buildControls();
   update(state.list);
@@ -640,7 +646,7 @@ async function start(saved) {
     if (talk.ctl) return toast("지금 답을 받고 있어요. 다 받은 뒤에 눌러 주세요.");
     dropSession();
     flow.keep = null;
-    go("ask");
+    openTalk();
   });
   for (const d of document.querySelectorAll("dialog.sheet")) {
     d.addEventListener("click", (e) => { if (e.target === d) d.close(); }); // 창 바깥(어두운 곳)을 누르면 닫힌다
@@ -652,8 +658,9 @@ async function start(saved) {
   startTalk();
   startCards(saved && saved.card);
   if (saved && saved.input) $("tk-input").value = saved.input;
+  if (saved && saved.draft) talk.draft = saved.draft;
   go(flow.step);
-  window.claude?.hot?.snapshot?.(() => ({ state, flow: { ...flow, session: flow.session && plainSession(flow.session) }, input: $("tk-input").value, card: cardDraft() }));
+  window.claude?.hot?.snapshot?.(() => ({ state, flow: { ...flow, session: flow.session && plainSession(flow.session) }, input: $("tk-input").value, draft: talk.draft, card: cardDraft() }));
   connectDb();
   window.claude?.use?.("downloads").then((d) => { downloads = d || null; refresh(); });
   const claudeFn = window.claude?.use ? window.claude.use("sample") : Promise.resolve(null);

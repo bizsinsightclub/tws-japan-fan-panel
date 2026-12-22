@@ -38,7 +38,7 @@ function setAware(people, level) {
     const done = () => { if (awareSaving.get(p.uuid) === level) { awareSaving.delete(p.uuid); put(); } }; // 저장하는 사이에 온 옛 목록이 값을 되돌려 놨을 수 있다
     db.doc("aware/" + p.uuid).set({ level, updated: new Date().toISOString() }).then(done, () => { toast("아는 정도를 저장하지 못했어요. 이 화면을 닫을 때까지만 유지돼요."); });
   }
-  if (flow.step === "ask") paintAsk();
+  if (flow.step === "talk") renderComposer();
 }
 
 /** 한 사람의 아는 정도를 고르는 칸 (사람 자세히 창) */
@@ -51,7 +51,7 @@ function awareField(p) {
 
 // ── 카드 고르기 · 미리 보기 ───────────────────────────────────────────────────────
 function pickCard(done) {
-  const s = flow.session, shown = new Set(s ? s.turns.filter((t) => t.kind === "card").map((t) => t.card.id) : []);
+  const shown = new Set(shownCards().map((c) => c.id));
   openSheet("어떤 자료를 보여 줄까요?", () => [
     h("ul", { class: "rows" }, cards.map((c) => h("li", {}, h("button", { type: "button", class: "row", disabled: shown.has(c.id), onclick: () => { $("sheet").close(); done(c); } },
       h("span", { class: "row-text" }, h("span", { class: "nm", text: String(c.title) }), h("span", { class: "row-meta", text: shown.has(c.id) ? "이 대화에서 이미 보여 줬어요" : String(c.body).replace(/\s+/g, " ").slice(0, 60) + "…" })))))),
