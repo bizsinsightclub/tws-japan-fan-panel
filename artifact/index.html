@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TWS 일본 팬 패널</title>
-<meta name="claude:search" content="가상의 일본 팬과 1:1 인터뷰나 좌담회를 하는 리서치 도구. 홈에서 1:1 또는 좌담회를 고르면 사람 고르기, 질문 정하기, 대화, 정리의 네 단계를 한 화면씩 지나간다. 대화는 한국어로 보이고 일본어 원문으로 바꿔 볼 수 있으며, 자료 카드를 질문에 붙여 보여 주고, 끝나면 요점을 정리해 Word 문서로 받는다. 검은 바탕에 라벤더 포인트. 가상 패널, 포커스 그룹, FGD, 심층 인터뷰.">
+<title>TWS 일본 팬 패널 v2</title>
+<meta name="claude:search" content="가상의 일본 팬과 1:1 인터뷰나 좌담회를 하는 리서치 도구. 홈에서 1:1 또는 좌담회를 고르면 사람 고르기, 질문 정하기, 대화, 정리의 네 단계를 한 화면씩 지나간다. 대화는 한국어로 보이고 일본어 원문으로 바꿔 볼 수 있으며, 자료 카드를 질문에 붙여 보여 주고, 끝나면 요점을 정리해 Word 문서로 받는다. 주소 끝에 #v1 을 붙이면 탭으로 된 구버전이 열린다. 검은 바탕에 라벤더 포인트. 가상 패널, 포커스 그룹, FGD, 심층 인터뷰.">
 <meta name="color-scheme" content="dark">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://unpkg.com/pretendard-jp@1.3.9/dist/web/variable/pretendardvariable-jp-dynamic-subset.css">
@@ -13,7 +13,7 @@
 <body>
 
 <claude-header class="top">
-  <button type="button" id="home-link" class="brand" aria-label="TWS 일본 팬 패널, 홈으로">TWS 일본 팬 패널</button>
+  <button type="button" id="home-link" class="brand" aria-label="TWS 일본 팬 패널 v2, 홈으로">TWS 일본 팬 패널 v2</button>
   <nav id="steps" class="steps" aria-label="진행 단계"></nav>
   <button type="button" id="menu-open" class="btn" popovertarget="menu">도움말</button>
 </claude-header>
@@ -44,6 +44,7 @@
       <ul id="resume-list" class="rows"></ul>
       <button type="button" id="resume-all" class="btn" hidden></button>
     </section>
+    <p class="old-link"><a class="btn" href="https://claude.ai/artifact/S7VZRfhtzBMiPFbAqypB9i#v1">구버전(v1) 열기</a><span class="caption">탭이 다섯 개인 예전 화면이에요. 명단·카드·대화 기록은 버전마다 따로 저장돼요.</span></p>
   </section>
 
   <section id="view-people" class="view" hidden>
@@ -178,13 +179,15 @@
   <div id="set-body" class="sheet-body"></div>
 </dialog>
 
-<script src="labels.js"></script>
-<script src="preset.js"></script>
-<script src="docx.js"></script>
-<script src="cards.js"></script>
-<script src="talk.js"></script>
-<script src="app.js"></script>
-<script src="settings.js"></script>
-<script src="tour.js"></script>
+<script>
+{ // 주소 끝에 #v1 이 있으면 구버전(v1/ 폴더)을 연다. 두 버전은 이름이 겹쳐서 한 번에 하나만 불러온다.
+  const old = location.hash === "#v1";
+  if (old) document.body.style.visibility = "hidden"; // v1/body.js 가 디자인을 바꾼 뒤 다시 보인다
+  addEventListener("hashchange", () => { if ((location.hash === "#v1") !== old) location.reload(); });
+  const files = old ? ["v1/body", "v1/labels", "v1/docx", "v1/cards", "v1/talk", "v1/app", "v1/settings", "v1/tour"]
+    : ["labels", "preset", "docx", "cards", "talk", "app", "settings", "tour"];
+  for (const f of files) document.head.append(Object.assign(document.createElement("script"), { src: f + ".js", async: false })); // async: false 라 적힌 순서대로 실행된다
+}
+</script>
 </body>
 </html>

@@ -40,6 +40,8 @@ button, input, select, textarea { font: inherit; letter-spacing: inherit; color:
   min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--r-full); background: var(--raised);
   font: 500 14px/1.5 var(--font); cursor: pointer; transition: border-color var(--state), background-color var(--state), color var(--state);
 }
+a.btn { display: inline-flex; align-items: center; color: inherit; text-decoration: none; }
+.old-link { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
 .btn:hover { border-color: var(--primary); }
 .btn.primary { min-height: 48px; padding: 8px 24px; background: var(--primary); color: var(--on-primary); border-color: transparent; font-size: 16px; font-weight: 600; }
 .btn:disabled { opacity: 0.45; cursor: default; border-color: var(--line); }

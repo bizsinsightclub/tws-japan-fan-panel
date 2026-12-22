@@ -605,6 +605,7 @@ async function connectDb() {
 
 // ── 시작 ────────────────────────────────────────────────────────────────────
 async function start(saved) {
+  if (saved && saved.v1) saved = null; // 구버전의 화면 상태는 받지 않는다
   try {
     const res = await fetch("pool.json");
     if (!res.ok) throw new Error(res.status);
