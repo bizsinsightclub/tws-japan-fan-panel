@@ -13,7 +13,7 @@ const DRAFT_PROMPT = `일본의 아이돌·K-POP 팬(18~35세)에게 할 설문�
 - 조사 목적이나 바라는 결론이 드러나지 않게 씁니다. 칭찬하거나 깎아내리는 말, 답을 한쪽으로 이끄는 말을 넣지 않습니다.
 - 넓은 질문에서 좁은 질문으로 갑니다. 앞 질문이 뒤 질문의 답을 미리 알려 주지 않게 합니다.
 - 보기는 3~6개이고 서로 겹치지 않습니다. 좋다는 쪽과 그렇지 않은 쪽을 고르게 두고, 관심이 없다는 답이 들어갈 자리도 만듭니다. "기타"와 "모르겠다"는 따로 세므로 넣지 않습니다.
-- 보기는 그 질문에 사람들이 실제로 할 말로 짓습니다. 느낌을 물었으면 느낌으로, 장면을 물었으면 장면으로 나눕니다. 마음에 드는지로 나누고 싶으면 질문에서 그것을 묻습니다.
+- 보기는 그 질문에 사람들이 실제로 할 말로 짓습니다. 느낌을 물었으면 느낌으로, 장면을 물었으면 장면으로 나눕니다. 자료를 처음 본 사람이 가장 먼저 할 법한 말이 보기에 빠지지 않게 합니다. 마음에 드는지로 나누고 싶으면 질문에서 그것을 묻습니다.
 - 한 사람의 답이 여러 보기에 해당할 수 있는 질문인지, 하나에만 해당하는 질문인지 표시합니다. 보기로 나눌 수 없는 질문은 보기를 비워 둡니다.
 - 몇 명이 사거나 갈지 재는 질문, 그룹을 아는지 묻는 질문은 만들지 않습니다.`;
 const DRAFT_FORMAT = `JSON 배열 하나만 답합니다. 예: [{"text":"질문","options":["보기","보기","보기"],"multi":false}] (multi: 여러 보기에 해당할 수 있으면 true)`;
@@ -24,11 +24,14 @@ const SORT_PROMPT = `아래는 설문 질문과, 사람들이 보기를 보지 �
 - 정도를 나눈 보기는 말의 세기를 그대로 봅니다. 조건이 붙거나 망설이는 답을 강한 쪽으로 올리지 않습니다.
 - 맞는 보기가 없거나 어느 쪽인지 말하지 않은 답은 0 하나만 적습니다. 억지로 넣지 않습니다.
 - 한 보기에 몰려도 괜찮습니다. 보기마다 고르게 나누려 하지 않습니다.`;
-const SORT_FORMAT = `JSON 객체 하나만 답합니다. 키는 답의 번호, 값은 보기 번호의 배열입니다. 예: {"1-1":[2],"1-2":[1,3],"2-1":[0]}`;
+const SORT_FORMAT = `설명 없이 답의 번호와 보기 번호만 한 줄에 하나씩, 모든 답에 대해 적습니다. 예:
+1-1: 2
+1-2: 1, 3
+2-1: 0`;
 
 // ── 설문 하나 ─────────────────────────────────────────────────────────────────
 // 모양: { id, topic, level, cardIds:[자료 id], cards:[그때 보여 준 자료], questions:[{text, options, multi, mine}], people:[uuid], answers:{uuid:[{ja, ko, pick}]}, calls, started, created }
-// failed: 답을 받지 못한 사람(다음에 물을 때 맨 뒤로 미룬다). pick: 보기 번호(1부터)의 배열. [] = 보기에 없는 답, 없음 = 아직 나누지 않음. mine: 사람이 쓰거나 고친 질문(추천을 다시 받아도 남긴다)
+// failed: 답을 받지 못한 사람(다음에 물을 때 맨 뒤로 미룬다). trouble: 마지막으로 보기로 나누지 못한 까닭(고칠 때 저장소에서 읽는다). pick: 보기 번호(1부터)의 배열. [] = 보기에 없는 답, 없음 = 아직 나누지 않음. mine: 사람이 쓰거나 고친 질문(추천을 다시 받아도 남긴다)
 const blankSurvey = (was) => ({ id: crypto.randomUUID(), topic: "", level: 0, cardIds: [], cards: [], questions: [], people: [], answers: {}, calls: 0, started: false, ...structuredClone(was || {}) });
 const svTitle = (s) => String(s.topic || (s.questions[0] || {}).text || "설문");
 const closedQs = (s) => s.questions.flatMap((q, i) => (q.options.length ? [i] : []));
@@ -55,7 +58,7 @@ const shelf = (store, mode, act) => new Promise((ok, no) => {
     tx.onerror = tx.onabort = () => { box.close(); no(tx.error); };
   };
 });
-const svDoc = ({ id, topic, level, cardIds, cards, questions, people, calls, created, updated }, done) => structuredClone({ id, topic, level, cardIds, cards, questions, people, calls, created, updated, done, started: true });
+const svDoc = ({ id, topic, level, cardIds, cards, questions, people, calls, created, updated, trouble = null }, done) => structuredClone({ id, topic, level, cardIds, cards, questions, people, calls, created, updated, trouble, done, started: true });
 
 const partOf = (s, u) => Math.floor(s.people.indexOf(u) / SV.part);
 /** 저장하는 일의 상태(문서에는 넣지 않는다). dirty: 써야 할 묶음, missed: 쓰지 못한 묶음, kept: 묶음마다 저장된 사람 수 */
@@ -263,17 +266,23 @@ async function draftSurvey() {
   flow.edit = null;
   renderSurvey();
   try {
+    if (shown.length && imgLimits === undefined) await askLimits();
+    const sent = talk.sent = sendable(shown.map((card) => ({ kind: "card", card }))), images = await Promise.race([Promise.all(sent.map((id) => cardBlob({ id }))).catch(() => []), new Promise((_, no) => ctl.signal.addEventListener("abort", () => no({ code: "cancelled" })))]); // 사진을 못 읽어도 추천은 글만으로 한다. 사진을 기다리는 중에도 멈출 수 있다
     s.calls++;
     const out = await sample.json(`${DRAFT_PROMPT}\n\n${DRAFT_FORMAT}\n\n주제: ${s.topic.trim()}\n질문 수: ${n}개\n응답자가 ${PRESET.subject}를 아는 정도: ${AWARE[s.level]}\n`
       + (shown.length ? `응답자가 먼저 볼 자료(질문에서는 "이 자료"라고 부릅니다):\n${shown.map((c) => cardText(c)).join("\n\n")}` : `응답자에게 보여 주는 자료는 없습니다. "이 자료"라고 쓰지 않고, 자료가 있어야 답할 수 있는 질문은 만들지 않습니다.`)
-      + (mine.length ? `\n\n이미 있는 질문(겹치지 않게 합니다):\n${mine.map((q) => q.text).join("\n")}` : ""), { cache: false, modelTier: "default", signal: ctl.signal });
+      + (mine.length ? `\n\n이미 있는 질문(겹치지 않게 합니다):\n${mine.map((q) => q.text).join("\n")}` : ""), { cache: false, modelTier: "default", signal: ctl.signal, ...(images.length ? { images } : {}) });
     const list = (Array.isArray(out) ? out : (out && out.questions) || []).filter((q) => q && typeof q.text === "string" && q.text.trim())
       .map((q) => { const options = cleanOptions(Array.isArray(q.options) ? q.options : []); return { text: q.text.trim().slice(0, 1000), options: options.length > 1 ? options : [], multi: q.multi === true, mine: false }; }).slice(0, n);
     if (!list.length) throw { code: "invalid_json" };
     const open = s.questions[flow.edit];
     s.questions.splice(0, Infinity, ...[...s.questions.filter((q) => q.mine && (q === open || q.text.trim())), ...list].slice(0, SV.questions)); // 받는 사이에 쓴 질문도 남긴다
     flow.edit = open && s.questions.includes(open) ? s.questions.indexOf(open) : null;
-  } catch (e) { say(ctl.signal.aborted ? "" : e && e.code === "invalid_json" ? "질문을 받지 못했어요. 다시 눌러 주세요." : errorText(e)); }
+  } catch (e) {
+    if (e && e.code === "images_unavailable") imgLimits = null;
+    if (e && e.code === "image_rejected") lostImages.add(talk.sent.at(-1));
+    say(ctl.signal.aborted ? "" : e && e.code === "invalid_json" ? "질문을 받지 못했어요. 다시 눌러 주세요." : errorText(e));
+  }
   talk.ctl = null;
   if (flow.step === "survey") renderSurvey(); else render();
 }
@@ -300,20 +309,25 @@ function splitAnswers(text, n) {
   }
   return got.length >= n && Array.from({ length: n }, (_, i) => got[i]).every((a) => a && a.ja) ? got.slice(0, n) : null;
 }
+/** "1-2: 1, 3" → Map{"1-2" → [1, 3]}. 앞뒤에 말을 붙이거나 JSON 으로 적거나 중간에 끊겨도 적힌 만큼 읽는다. */
+const PICK = String.raw`\d+(?:번(?!째))?(?![\d가-힣]|[ \t]*-[ \t]*\d)`; // 보기 번호 하나. "3번째 장면"이나 다음 줄의 "2-1" 은 아니다
+const readPicks = (text) => new Map([...String(text || "").normalize("NFKC").matchAll(new RegExp(String.raw`(\d+)\s*-\s*(\d+)["'*\x60\])]*\s*[:=]\s*["'*\x60[(\s]*(${PICK}(?:["'\s]*[,/·、]["'\s]*${PICK})*)`, "g"))].map((m) => [`${+m[1]}-${+m[2]}`, m[3].match(/\d+/g).map(Number)]));
 /** 답을 보기로 나눈다. 답의 글과 모두가 본 자료의 글만 넘기고, 누구의 답인지는 넘기지 않는다. */
 async function sortSome(s, group, signal) {
   const qs = closedQs(s), one = (t) => String(t).replace(/\s+/g, " ");
   s.calls++;
-  const out = await sample.json(`${SORT_PROMPT}\n\n${SORT_FORMAT}${s.cards.length ? `\n\n[응답자가 본 자료]\n${s.cards.map((c) => cardText(c)).join("\n\n")}` : ""}\n\n[질문과 보기]\n${qs.map((i) => { const q = s.questions[i]; return `${i + 1}. ${one(q.text)} (${q.multi ? "여러 개 고를 수 있음" : "하나만"})\n${q.options.map((o, k) => `   ${k + 1}) ${o}`).join("\n")}`; }).join("\n")}\n\n[답] 번호는 "사람-질문"입니다.\n${group.flatMap((u, n) => qs.map((i) => `${n + 1}-${i + 1}: ${one(s.answers[u][i].ko || s.answers[u][i].ja)}`)).join("\n")}`, { cache: false, modelTier: "default", signal });
+  const { text, truncated } = await sample(`${SORT_PROMPT}\n\n${SORT_FORMAT}${s.cards.length ? `\n\n[응답자가 본 자료]\n${s.cards.map((c) => cardText(c)).join("\n\n")}` : ""}\n\n[질문과 보기]\n${qs.map((i) => { const q = s.questions[i]; return `${i + 1}. ${one(q.text)} (${q.multi ? "여러 개 고를 수 있음" : "하나만"})\n${q.options.map((o, k) => `   ${k + 1}) ${o}`).join("\n")}`; }).join("\n")}\n\n[답] 번호는 "사람-질문"입니다.\n${group.flatMap((u, n) => qs.map((i) => `${n + 1}-${i + 1}: ${one(s.answers[u][i].ko || s.answers[u][i].ja)}`)).join("\n")}`, { cache: false, modelTier: "default", signal });
+  const picks = readPicks(text);
+  if (truncated) picks.delete([...picks.keys()].at(-1)); // 끊긴 마지막 줄은 덜 적힌 것일 수 있다
   let read = 0;
   group.forEach((u, n) => qs.forEach((i) => {
-    const pick = out && out[`${n + 1}-${i + 1}`], q = s.questions[i];
-    if (!Array.isArray(pick)) return;
+    const pick = picks.get(`${n + 1}-${i + 1}`), q = s.questions[i];
+    if (!pick) return;
     read++;
-    const ok = [...new Set(pick.map(Number))].filter((k) => Number.isInteger(k) && k >= 1 && k <= q.options.length);
+    const ok = [...new Set(pick)].filter((k) => k >= 1 && k <= q.options.length);
     s.answers[u][i].pick = q.multi ? ok : ok.slice(0, 1);
   }));
-  if (!read) throw { code: "invalid_json" };
+  if (!read) throw { code: "unreadable", text };
 }
 
 /** 버튼 한 번에 limit 명까지. 세 명씩 동시에 묻고, 답이 모이면 그때그때 보기로 나눈다. */
@@ -348,7 +362,7 @@ async function runSurvey(limit = Infinity) {
       if (code === "image_rejected") lostImages.add(talk.sent.at(-1));
       if (SV_STOP.includes(code)) return void (stop ||= { code, reason: e && e.reason }, paintResult());
       if (u) s.failed = [...new Set([...(s.failed || []), u])];
-      if (++miss >= 3) stop ||= { code: "missed" };
+      if (++miss >= 3) stop ||= { code: "missed", asked: !!u };
     }
     paintResult();
   };
@@ -356,15 +370,19 @@ async function runSurvey(limit = Infinity) {
     const group = unsorted(s).filter((u) => !tried.has(u)).slice(0, per);
     if ((stop && stop.code !== "missed") || group.length < least) return false; // 답을 못 받는 사람이 잇달아도, 이미 받은 답은 나눈다
     group.forEach((u) => tried.add(u)); // 못 나눈 답을 이번에 다시 부르지 않는다
-    await attempt(async () => { await sortSome(s, group, signal); keepSurvey(s, group); });
+    await attempt(async () => {
+      try { await sortSome(s, group, signal); } catch (e) { if (!signal.aborted) s.trouble = { at: new Date().toISOString(), code: String((e && e.code) || e), message: String((e && e.message) || "").slice(0, 300), text: String((e && e.text) || "").slice(0, 300) }; throw e; }
+      keepSurvey(s, group);
+    });
     return true;
   };
   const crew = (work) => Promise.all(Array.from({ length: AT_ONCE }, work));
   await crew(async () => { while (todo.length && !stop) { const u = todo.shift(); await attempt(async () => { await askOne(s, u, signal); keepSurvey(s, [u]); }, u); await sortDue(per); } });
   await crew(async () => { while (await sortDue(1)); });
+  if (!unsorted(s).length) delete s.trouble;
   talk.ctl = sv.from = null;
   const held = document.activeElement === $("rs-stop");
-  sv.note = !stop ? "" : stop.code === "cancelled" ? "멈췄어요. 받은 답은 그대로 있어요." : stop.code === "missed" ? (askable(s).every((u) => (s.failed || []).includes(u)) ? "남은 사람에게서는 답을 받지 못했어요." : "답을 세 번 잇달아 받지 못해 멈췄어요. 다시 누르면 다른 사람부터 물어요.") : stop.reason === "usage_limit" ? "Claude 사용량을 다 썼어요. 사용량이 다시 찬 뒤에 이어서 물을 수 있어요." : stop.code === "prompt_too_large" ? "질문이나 자료가 너무 길어요. 줄여서 새 설문을 만들어 주세요." : errorText(stop);
+  sv.note = !stop ? "" : stop.code === "cancelled" ? "멈췄어요. 받은 답은 그대로 있어요." : stop.code === "missed" ? (!stop.asked ? "" : askable(s).every((u) => (s.failed || []).includes(u)) ? "남은 사람에게서는 답을 받지 못했어요." : "답을 세 번 잇달아 받지 못해 멈췄어요. 다시 누르면 다른 사람부터 물어요.") : stop.reason === "usage_limit" ? "Claude 사용량을 다 썼어요. 사용량이 다시 찬 뒤에 이어서 물을 수 있어요." : stop.code === "prompt_too_large" ? "질문이나 자료가 너무 길어요. 줄여서 새 설문을 만들어 주세요." : errorText(stop);
   keepSurvey(s);
   flow.step === "result" ? paintResult() : render();
   if (held) $("rs-main").focus(); // 멈추기 버튼이 사라진 자리
@@ -391,12 +409,12 @@ function renderResult() {
     }
     const row = (name, pick, cls) => {
       const fill = h("span", { class: "bar-fill" }), val = h("span", { class: "val" }), el = h("button", { type: "button", class: "res" + (cls || ""), onclick: () => openAnswers(name, i, pick()) }, h("span", { class: "t", text: name }), h("span", { class: "track" }, fill), val);
-      sv.paint.push(() => { const n = pick().length, all = answeredBy(s).length; fill.style.width = (all ? (n / all) * 100 : 0) + "%"; val.textContent = `${n}명`; el.disabled = !n; });
+      sv.paint.push(() => { const n = pick().length, all = answeredBy(s).length, wait = tally(s, i).wait.length; fill.style.width = (all ? (n / all) * 100 : 0) + "%"; val.textContent = all && wait === all && !n ? "–" : `${n}명`; el.disabled = !n; }); // 아직 하나도 나누지 않았으면 0명이라고 적지 않는다
       return h("li", {}, el);
     };
-    const wait = h("p", { class: "caption" });
-    sv.paint.push(() => { const n = tally(s, i).wait.length; wait.textContent = [q.multi && "한 사람이 여러 보기에 들어갈 수 있어요.", n && `${n}명의 답은 아직 나누지 않았어요.`].filter(Boolean).join(" "); });
-    return h("section", { class: "result" }, head, h("ul", { class: "res-list" }, q.options.map((o, k) => row(o, () => tally(s, i).by[k])), row("보기에 없는 답", () => tally(s, i).none, " none")), wait);
+    const wait = row("아직 나누지 않은 답", () => tally(s, i).wait, " none");
+    sv.paint.push(() => { wait.hidden = !!talk.ctl || !tally(s, i).wait.length; }); // 받는 동안에는 줄이 들락거려 자리가 밀리지 않게 감춘다
+    return h("section", { class: "result" }, head, h("ul", { class: "res-list" }, wait, q.options.map((o, k) => row(o, () => tally(s, i).by[k])), row("보기에 없는 답", () => tally(s, i).none, " none")), q.multi ? h("p", { class: "caption", text: "한 사람이 여러 보기에 들어갈 수 있어요." }) : null);
   }));
   paintResult();
 }
@@ -411,15 +429,15 @@ function paintResult() {
   Object.assign($("rs-bar"), { max: s.people.length, value: n });
   $("rs-stop").hidden = !busy;
   const set = (el, text, act) => { el.hidden = busy || !text; if (text) el.textContent = text; el.onclick = act; };
-  if (rest) set(main, `남은 ${rest}명에게 이어서 묻기 · Claude 약 ${fmt(svCalls(s, rest))}회`, () => runSurvey());
-  else if (left) set(main, `아직 못 나눈 답 ${left}개 나누기 · Claude ${svCalls(s, 0)}회`, () => runSurvey());
-  else set(main, word ? "Word로 받기" : "표로 복사하기", word ? exportSurvey : copySurvey);
-  set(second, (rest || left) && word ? "Word로 받기" : "", exportSurvey);
+  const ask = [`남은 ${rest}명에게 이어서 묻기 · Claude 약 ${fmt(svCalls(s, rest))}회`, () => runSurvey()], sort = [`답 ${left}개를 보기로 나누기 · Claude ${svCalls(s, 0)}회`, () => runSurvey(0)], doc = ["Word로 받기", exportSurvey];
+  const todo = [left && (left === n || !rest) && sort, rest && ask, word && doc].filter(Boolean); // 하나도 나누지 못했으면 더 묻기 전에 나누기부터
+  set(main, ...(todo[0] || ["표로 복사하기", copySurvey]));
+  set(second, ...(todo[1] || [""]));
   const lost = jobOf(s).missed.size > 0;
   $("rs-copy").hidden = busy || !n || main.onclick === copySurvey || (!second.hidden && !lost); // 아래 줄의 버튼은 둘까지만. 저장하지 못했으면 복사할 수 있어야 한다
   $("rs-note").setAttribute("aria-live", busy ? "off" : "polite"); // 답이 올 때마다 읽어 주지 않게
   $("rs-note").textContent = busy ? `${lost ? "답을 저장하지 못하고 있어요. " : ""}Claude ${fmt(s.calls)}회${min ? ` · ${min}분쯤 남음` : ""} · 화면을 닫으면 멈춰요`
-    : [sv.note, lost ? "답을 저장하지 못했어요. 화면을 닫기 전에 표로 복사해 두세요." : s.local && "이 브라우저에만 저장돼 있어요."].filter(Boolean).join(" ") || "보기를 누르면 그렇게 나눈 답을 볼 수 있어요.";
+    : [sv.note || (left > 0 && `${left}명의 답을 아직 보기로 나누지 못했어요.`), lost ? "답을 저장하지 못했어요. 화면을 닫기 전에 표로 복사해 두세요." : s.local && "이 브라우저에만 저장돼 있어요."].filter(Boolean).join(" ") || "보기를 누르면 그렇게 나눈 답을 볼 수 있어요.";
 }
 
 /** 한 보기로 나눈 답들. 누가 어떤 말로 답했는지 보고, 잘못 나눈 것이 없는지도 여기서 확인한다. */
