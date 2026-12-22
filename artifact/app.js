@@ -1,5 +1,5 @@
-// TWS 일본 팬 패널 — 단계 이동(홈 → 1 사람 → 2 대화 → 3 정리)과 홈·사람 화면.
-// 대화·정리는 talk.js, 자료 카드는 cards.js 에 있다. 화면 문구와 빠른 조건은 preset.js, 화면 기준은 DESIGN.md.
+// TWS 일본 팬 패널 — 단계 이동(홈 → 1 사람 → 2 대화 → 3 정리, 설문은 1 사람 → 2 설문 → 3 결과)과 홈·사람 화면.
+// 대화·정리는 talk.js, 설문은 survey.js, 자료 카드는 cards.js 에 있다. 화면 문구와 빠른 조건은 preset.js, 화면 기준은 DESIGN.md.
 // 데이터(pool.json)와 저장된 기록은 모두 남이 쓴 값으로 취급한다: 화면에는 textContent 로만 넣는다.
 "use strict";
 
@@ -91,17 +91,19 @@ const DEFAULT = {
 };
 let state = structuredClone(DEFAULT);
 let pool = [], byId = new Map(), matched = [], drawn = [];
-let db = null, groups = [], groupsLoaded = false, saving = false;
+let bigDraw = false;       // 지금 뽑힌 사람들이 설문용(수십~수백 명)인가
+let db, groups = [], groupsLoaded = false, saving = false; // db: undefined = 연결 중, null = 이 화면에서는 저장할 수 없음
 let downloads = null;      // 파일 내려받기 (claude.ai 안에서만 켜진다)
 let sample;                // Claude 부르기. undefined = 연결 중, null = 이 화면에서는 못 씀
 let translating = null, trNote = { uuid: null, text: "" }, showTr = true; // 번역이 있는 사람: true = 번역을 원문 자리에 보여 준다
 const translations = new Map(); // uuid → { fandom, hobbies, persona, finance } 한국어 번역
 
 // ── 단계 이동 ────────────────────────────────────────────────────────────────
-const STEPS = [["people", "사람"], ["talk", "대화"], ["wrap", "정리"]];
-const blankFlow = (mode) => ({ mode, step: "home", far: 0, pick: null, off: [], set: PRESET.sets[0].id, drafts: {}, topic: "", questions: [], ai: true, session: null, qi: null, attach: null, edit: null, scroll: {} }); // qi: 입력칸에 넣은 준비한 질문, attach: 다음 질문에 붙인 자료, edit: 펼쳐서 고치는 좌담회 질문
+const STEPS = { talk: [["people", "사람"], ["talk", "대화"], ["wrap", "정리"]], survey: [["people", "사람"], ["survey", "설문"], ["result", "결과"]] };
+const steps = () => STEPS[flow.mode === "survey" ? "survey" : "talk"];
+const blankFlow = (mode) => ({ mode, step: "home", far: 0, pick: null, off: [], set: PRESET.sets[0].id, drafts: {}, topic: "", questions: [], ai: true, session: null, qi: null, attach: null, edit: null, sv: null, scroll: {} }); // sv: 설문(survey.js), qi: 입력칸에 넣은 준비한 질문, attach: 다음 질문에 붙인 자료, edit: 펼쳐서 고치는 좌담회·설문 질문
 let flow = blankFlow(null);
-const stepNo = (s) => STEPS.findIndex(([k]) => k === s);
+const stepNo = (s) => steps().findIndex(([k]) => k === s);
 
 function go(step) {
   flow.scroll[flow.step] = window.scrollY;
@@ -109,7 +111,8 @@ function go(step) {
   flow.step = step;
   flow.far = Math.max(flow.far, stepNo(step));
   $("toast").hidden = true;
-  for (const s of ["home", ...STEPS.map(([k]) => k)]) $("view-" + s).hidden = s !== step;
+  for (const el of document.querySelectorAll("main > .view")) el.hidden = el.id !== "view-" + step;
+  if (step === "people") fitPeople();
   renderSteps();
   render();
   const y = flow.scroll[step];
@@ -117,12 +120,19 @@ function go(step) {
   const title = [...$("view-" + step).querySelectorAll("h1")].find((el) => el.getClientRects().length);
   if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
 }
-const RENDER = { home: () => renderHome(), people: () => renderPeople(), talk: () => renderTalk(), wrap: () => renderWrap() };
+/** 설문은 수십~수백 명, 대화는 몇 명이다. 다른 쪽을 하다 왔으면 인원을 맞추고, 쓰던 설문으로 왔으면 그 사람들을 다시 놓는다. */
+function fitPeople() {
+  const survey = flow.mode === "survey", mine = survey && !flow.sv.started && flow.sv.people;
+  if (mine && mine.length && mine.join() !== drawn.map((p) => p.uuid).join()) { state = { ...structuredClone(DEFAULT), size: mine.length, seed: state.seed }; update(mine); } // 다른 곳에서 켠 조건은 이 사람들과 상관없다
+  else if (survey !== bigDraw || (!survey && state.size > 8 && !(flow.mode === "fgd" && state.list))) { state.size = survey ? SV.size : DEFAULT.size; update(); }
+  bigDraw = survey;
+}
+const RENDER = { home: () => renderHome(), people: () => renderPeople(), talk: () => renderTalk(), wrap: () => renderWrap(), survey: () => renderSurvey(), result: () => renderResult() };
 const render = () => RENDER[flow.step]();
 /** 저장소나 연결 상태가 바뀌었을 때. 답을 받는 중이거나 글을 쓰는 중인 자리는 건드리지 않는다. */
 function refresh() {
   if (!pool.length || talk.ctl) return;
-  flow.step === "talk" ? renderComposer() : render(); // 대화 기록까지 다시 그리면 펼쳐 둔 것이 접히고 읽던 자리를 잃는다
+  flow.step === "talk" ? renderComposer() : flow.step === "result" ? paintResult() : render(); // 대화 기록까지 다시 그리면 펼쳐 둔 것이 접히고 읽던 자리를 잃는다
   refreshSheet();
 }
 
@@ -130,12 +140,12 @@ function renderSteps() {
   const at = stepNo(flow.step);
   $("steps").replaceChildren(...(at < 0 ? [] : [
     h("button", { type: "button", class: "step home", text: "홈", onclick: () => go("home") }),
-    at > 0 && h("button", { type: "button", class: "step back", text: "이전 단계", onclick: () => go(STEPS[at - 1][0]) }),
-    ...STEPS.map(([k, name], i) => h("button", { type: "button", class: "step" + (i < at ? " done" : ""), disabled: i > flow.far && i !== at, "aria-current": i === at ? "step" : null, onclick: () => i !== at && go(k) },
-      h("span", { class: "of", text: `${i + 1}/${STEPS.length} ` }), h("span", { class: "no", text: i < at ? "✓ " : `${i + 1} ` }), name))].filter(Boolean)));
+    at > 0 && h("button", { type: "button", class: "step back", text: "이전 단계", onclick: () => go(steps()[at - 1][0]) }),
+    ...steps().map(([k, name], i) => h("button", { type: "button", class: "step" + (i < at ? " done" : ""), disabled: i > flow.far && i !== at, "aria-current": i === at ? "step" : null, onclick: () => i !== at && go(k) },
+      h("span", { class: "of", text: `${i + 1}/${steps().length} ` }), h("span", { class: "no", text: i < at ? "✓ " : `${i + 1} ` }), name))].filter(Boolean)));
 }
 
-/** 새로 시작: 홈의 큰 버튼 둘 */
+/** 새로 시작: 홈의 큰 버튼 셋 */
 function begin(mode, pick) {
   if (talk.ctl) return toast("지금 답을 받고 있어요. 다 받은 뒤에 눌러 주세요.");
   leaveSession();
@@ -143,6 +153,7 @@ function begin(mode, pick) {
   loadSet(flow.set);
   $("tk-input").value = "";
   if (pick) { flow.pick = pick.uuid; return openTalk(); }
+  if (mode === "survey") flow.sv = blankSurvey();
   go("people");
 }
 
@@ -162,14 +173,17 @@ function refreshSheet() {
 
 // ── 홈 ───────────────────────────────────────────────────────────────────────
 function renderHome() {
-  const list = sessionList();
-  const drafts = [flow.mode && !flow.session && flow.far >= 1 && [flow, () => go("talk")], talk.draft && [talk.draft.flow, openDraft]].filter((d) => d && seatsOf(d[0]).length); // 시작하지 않고 홈에 온 질문, 그 전에 두고 온 질문
+  const list = pastList();
+  const drafts = [flow.mode && !flow.session && !(flow.sv && flow.sv.started) && flow.far >= 1 && [flow, () => go(steps()[1][0])], talk.draft && [talk.draft.flow, openDraft]].filter((d) => d && seatsOf(d[0]).length); // 시작하지 않고 홈에 온 질문, 그 전에 두고 온 질문
   $("resume").hidden = !list.length && !drafts.length;
   $("resume-list").replaceChildren(...drafts.map(([f, open]) => h("li", {}, h("button", { type: "button", class: "row", onclick: open },
-    h("span", { class: "row-text" }, h("span", { class: "nm", text: "쓰던 질문으로 돌아가기" }), h("span", { class: "row-meta", text: `${f.mode === "fgd" ? `좌담회 ${seatsOf(f).length}명` : `${nameOf(seatsOf(f)[0])} 님과 1:1`} · 아직 시작 전` })), h("span", { class: "go", "aria-hidden": "true", text: "→" })))), ...list.slice(0, 5).map(sessionRow));
+    h("span", { class: "row-text" }, h("span", { class: "nm", text: "쓰던 질문으로 돌아가기" }), h("span", { class: "row-meta", text: `${f.mode === "survey" ? `설문 ${seatsOf(f).length}명` : f.mode === "fgd" ? `좌담회 ${seatsOf(f).length}명` : `${nameOf(seatsOf(f)[0])} 님과 1:1`} · 아직 시작 전` })), h("span", { class: "go", "aria-hidden": "true", text: "→" })))), ...list.slice(0, 5).map(pastRow));
   $("resume-all").hidden = list.length <= 5;
-  $("resume-all").textContent = `지난 대화 ${list.length}개 모두 보기`;
+  $("resume-all").textContent = `지난 기록 ${list.length}개 모두 보기`;
 }
+/** 지난 대화와 설문을 새것부터 */
+const pastList = () => [...sessionList(), ...surveyList()].sort((a, b) => String(b.updated || b.created).localeCompare(String(a.updated || a.created)));
+const pastRow = (doc) => (doc.started ? surveyRow(doc) : sessionRow(doc));
 function sessionRow(doc) {
   const last = (doc.turns || []).filter((t) => t.kind === "say").pop();
   return h("li", {}, h("button", { type: "button", class: "row", onclick: () => { $("sheet").close(); openSession(doc); } },
@@ -211,8 +225,10 @@ function hash(str) {
 }
 
 function draw(people, size, seed) {
+  const order = people.map((p) => [hash(p.uuid + ":" + seed), p]).sort((a, b) => a[0] - b[0]);
+  if (size > 8) return order.slice(0, size).map(([, p]) => p); // 설문은 순서 그대로 뽑는다. 얼굴로 가르면 얼굴 장수가 많은 나이대가 더 뽑힌다
   const seen = new Set(), first = [], rest = []; // 얼굴이 겹치는 사람은 뒤로 미룬다
-  for (const [, p] of people.map((p) => [hash(p.uuid + ":" + seed), p]).sort((a, b) => a[0] - b[0])) (seen.has(faceOf(p)) ? rest : (seen.add(faceOf(p)), first)).push(p);
+  for (const [, p] of order) (seen.has(faceOf(p)) ? rest : (seen.add(faceOf(p)), first)).push(p);
   return [...first, ...rest].slice(0, size);
 }
 
@@ -243,7 +259,7 @@ function buildQuick() {
 }
 
 /** 지금 자리에 앉는 사람들. 대화가 이미 열려 있으면 그 대화의 사람들, keep 은 같은 사람들과 새로 시작할 때. */
-const seatsOf = (f) => (f.session ? hereOf(f.session) : f.mode === "1on1" ? [byId.get(f.pick)].filter(Boolean) : f.keep ? f.keep.map((u) => byId.get(u)).filter(Boolean) : drawn.filter((p) => !f.off.includes(p.uuid)));
+const seatsOf = (f) => (f.session ? hereOf(f.session) : f.mode === "survey" ? (f.sv ? hereOf(f.sv) : []) : f.mode === "1on1" ? [byId.get(f.pick)].filter(Boolean) : f.keep ? f.keep.map((u) => byId.get(u)).filter(Boolean) : drawn.filter((p) => !f.off.includes(p.uuid)));
 const seats = () => seatsOf(flow);
 
 /** list: 불러온 명단의 사람들. 뽑는 방법이 바뀌어도 저장한 사람 그대로 나오고, 조건을 바꾸면 새로 뽑는다. */
@@ -257,18 +273,20 @@ function update(list) {
 }
 
 function renderPeople() {
-  const fgd = flow.mode === "fgd", s = flow.session;
+  const fgd = flow.mode === "fgd", survey = flow.mode === "survey", s = survey ? flow.sv : flow.session;
+  $("pp-title").textContent = survey ? "어떤 팬들에게 물어볼까요?" : "어떤 팬과 이야기할까요?";
   for (const c of $("quick").querySelectorAll(".chip")) c.setAttribute("aria-pressed", String(c.dataset.values.split("|").every((v) => state[c.dataset.key].includes(v))));
   const here = drawn.filter((p) => !flow.off.includes(p.uuid));
-  $("pp-count").textContent = !matched.length ? "조건에 맞는 사람이 없어요." : fgd ? `${fmt(matched.length)}명 중 ${drawn.length}명을 뽑았어요.` : `${fmt(matched.length)}명 중 ${drawn.length}명이에요. 이야기할 사람을 누르세요.`;
-  $("pp-size-wrap").hidden = !fgd;
-  $("pp-size").replaceChildren(...[...new Set([4, 5, 6, 7, 8, state.size])].sort((a, b) => a - b).map((n) => h("option", { value: String(n), text: `${n}명` })));
+  $("pp-count").textContent = survey && state.list ? `골라 둔 ${drawn.length}명이에요.` : !matched.length ? "조건에 맞는 사람이 없어요." : fgd || survey ? `${fmt(matched.length)}명 중 ${drawn.length}명을 뽑았어요.` : `${fmt(matched.length)}명 중 ${drawn.length}명이에요. 이야기할 사람을 누르세요.`;
+  $("pp-size-wrap").hidden = !fgd && !survey;
+  $("pp-size").replaceChildren(...[...new Set([...(survey ? SV.sizes : [4, 5, 6, 7, 8]), state.size])].sort((a, b) => a - b).map((n) => h("option", { value: String(n), text: `${n}명` })));
   $("pp-size").value = String(state.size);
   $("reroll").hidden = !matched.length;
 
-  const open = $("pp-open"), talking = s && s.turns.length;
+  const open = $("pp-open"), talking = s && (survey ? s.started : s.turns.length);
   open.hidden = !talking;
-  if (talking) open.replaceChildren(h("span", { text: `'${sessionTitle(s)}' 대화는 그대로 남아 있어요. 여기서 사람을 고르면 새 대화가 시작돼요.` }), btn("대화로 돌아가기", () => go("talk")));
+  if (talking && survey) open.replaceChildren(h("span", { text: `'${svTitle(s)}' 설문은 그대로 남아 있어요. 여기서 사람을 고르면 같은 질문으로 새 설문을 만들어요.` }), btn("결과로 돌아가기", () => go("result")));
+  else if (talking) open.replaceChildren(h("span", { text: `'${sessionTitle(s)}' 대화는 그대로 남아 있어요. 여기서 사람을 고르면 새 대화가 시작돼요.` }), btn("대화로 돌아가기", () => go("talk")));
 
   const extra = describe(state, true), note = $("pp-note"), noFrugal = fgd && here.length >= 4 && !here.some((p) => p.frugal);
   const few = fgd && matched.length < 4;
@@ -280,6 +298,16 @@ function renderPeople() {
   note.classList.toggle("plain", !noFrugal || few);
   note.replaceChildren(...notes.filter(Boolean));
 
+  $("pp-mix").hidden = !survey || !drawn.length;
+  $("roster").hidden = survey;
+  if (survey) {
+    $("pp-dist").replaceChildren(...distOf(drawn, SURVEY_CHARTS));
+    $("pp-bar").hidden = false;
+    $("pp-foot").textContent = "";
+    $("pp-next").textContent = `이 ${drawn.length}명으로 계속`;
+    $("pp-next").disabled = !drawn.length;
+    return;
+  }
   $("roster").replaceChildren(...drawn.map((p) => {
     const off = flow.off.includes(p.uuid);
     const text = h("span", { class: "row-text" }, h("span", {}, nameNodes(p)), h("span", { class: "row-meta", text: personLine(p) }), h("span", { class: "row-meta", text: traitLine(p) }));
@@ -294,6 +322,12 @@ function renderPeople() {
   $("pp-foot").textContent = ok ? "빼고 싶은 사람은 체크를 끄세요." : `좌담회는 4~8명으로 해요. 지금은 ${here.length}명이에요.`;
   $("pp-next").textContent = `이 ${here.length}명으로 계속`;
   $("pp-next").disabled = !ok;
+}
+
+/** 설문에 뽑힌 사람들. 한 사람의 정보는 분포와 한 화면에 섞지 않는다. */
+function openDrawn() {
+  openSheet(`뽑힌 ${drawn.length}명`, () => [h("ul", { class: "rows" }, drawn.map((p) => h("li", {}, h("button", { type: "button", class: "row", onclick: () => openPerson(p, openDrawn) },
+    face(p), h("span", { class: "row-text" }, h("span", {}, nameNodes(p)), h("span", { class: "row-meta", text: personLine(p) }), h("span", { class: "row-meta", text: traitLine(p) })), h("span", { class: "go", "aria-hidden": "true", text: "→" })))))]);
 }
 
 /** 돈에 신중한 사람이 한 명 이상 들어올 때까지 번호를 넘긴다 */
@@ -399,18 +433,24 @@ const CHARTS = [
   { key: "metro", title: "지역", order: METROS },
   { key: "tier", title: "직업 규모", order: TIERS },
 ];
-function renderDist() {
-  $("dist").replaceChildren(...CHARTS.map((c) => {
-    const order = c.order || [...new Set(pool.map((p) => p[c.key]))].sort();
-    const counts = new Map(order.map((v) => [v, 0]));
-    for (const p of matched) counts.set(p[c.key], counts.get(p[c.key]) + 1);
-    const max = Math.max(1, ...counts.values());
-    return h("div", { class: "chart" }, h("h3", { text: c.title }), h("dl", { class: "bars" }, order.flatMap((v) => {
+// 설문에 답할 사람들의 구성. 즐기는 방식은 한 사람이 여러 개일 수 있다
+const SURVEY_CHARTS = [...CHARTS.slice(1, 4), { key: "flags", title: "즐기는 방식 (겹칠 수 있음)", order: Object.keys(PRESET.wayWords), ko: (v) => PRESET.wayWords[v] }];
+const renderDist = () => $("dist").replaceChildren(...distOf(matched, CHARTS));
+/** 항목의 값마다 몇 명인지 */
+function countBy(people, c) {
+  const counts = new Map((c.order || [...new Set(pool.map((p) => p[c.key]))].sort()).map((v) => [v, 0]));
+  for (const p of people) for (const v of [].concat(p[c.key])) if (counts.has(v)) counts.set(v, counts.get(v) + 1);
+  return counts;
+}
+function distOf(people, charts) {
+  return charts.map((c) => {
+    const counts = countBy(people, c), max = Math.max(1, ...counts.values());
+    return h("div", { class: "chart" }, h("h3", { text: c.title }), h("dl", { class: "bars" }, [...counts.keys()].flatMap((v) => {
       const n = counts.get(v), name = c.ko ? c.ko(v) : v, bar = h("div", { class: "bar-fill" });
       bar.style.width = (n / max) * 100 + "%";
-      return [h("dt", { class: n ? null : "zero", text: name }), h("dd", { title: `${name}: ${fmt(n)}명 (${matched.length ? Math.round((n / matched.length) * 100) : 0}%)` }, n ? bar : null), h("dd", { class: "val" + (n ? "" : " zero"), text: fmt(n) })];
+      return [h("dt", { class: n ? null : "zero", text: name }), h("dd", { title: `${name}: ${fmt(n)}명 (${people.length ? Math.round((n / people.length) * 100) : 0}%)` }, n ? bar : null), h("dd", { class: "val" + (n ? "" : " zero"), text: fmt(n) })];
     })));
-  }));
+  });
 }
 
 /** 직업을 한국어로: 업종 · (규모) · 경영 (현재 퇴사 상태) */
@@ -498,7 +538,7 @@ function openPerson(p, back) {
         ...(hobbyRest(p) ? [h("h3", { text: "그 밖의 취미" }), own("hobbies", hobbyRest(p))] : [])),
       h("section", { class: "sec" }, h("h3", { text: "생활" }), own("persona", p.persona),
         h("dl", { class: "facts" }, fact("나이·지역", `${personLine(p)} (${p.metro})`), fact("직업", jobKo(p, true)), fact("가족·학력", `${L.MARITAL[p.marital] || p.marital} · ${L.EDU[p.edu] || p.edu}`),
-          fact("가치관", p.aspects.length ? p.aspects.map((a) => L.ASPECT[a] || a).join(", ") : "태그 없음"), fact(`${PRESET.subject}를 아는 정도`, awareField(p)))),
+          fact("가치관", p.aspects.length ? p.aspects.map((a) => L.ASPECT[a] || a).join(", ") : "태그 없음"), flow.mode !== "survey" && fact(`${PRESET.subject}를 아는 정도`, awareField(p)))), // 설문은 아는 정도를 모두에게 같게 준다
       h("section", { class: "sec" }, h("h3", { text: "성격" }), radar(p), h("h3", { text: "이렇게 물으면 좋아요" }),
         h("ul", { class: "tips" }, tips.length ? tips : h("li", {}, h("span", { text: "두드러진 항목이 없어요. 가벼운 덕질 이야기에서 구체적인 경험, 아쉬운 점 순서로 물어보세요." })))),
       h("details", { class: "group" }, h("summary", { text: "돈에 대한 글" }), h("div", { class: "group-body" }, own("finance", p.finance), h("p", { class: "caption", text: "회사 예산 이야기가 섞여 있을 수 있어요." }))),
@@ -594,7 +634,7 @@ async function saveGroup() {
 
 async function connectDb() {
   db = (await window.claude?.use?.("db")) || null;
-  if (!db) { cardsLoaded = true; refresh(); return renderSaveState("이 화면에서는 저장할 수 없어요. claude.ai에 로그인한 상태로 열어 주세요."); }
+  if (!db) { cardsLoaded = true; refresh(); saveHeld(); return renderSaveState("이 화면에서는 저장할 수 없어요. claude.ai에 로그인한 상태로 열어 주세요."); }
   renderSaveState("");
   db.collection("groups").orderBy("created", "desc").onSnapshot((snap) => {
     groups = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
@@ -604,8 +644,10 @@ async function connectDb() {
   // ponytail: 번역한 사람 것을 모두 받는다(한 명에 2KB쯤). 수백 명을 넘으면 사람 창을 열 때 한 건씩 읽는다.
   db.collection("tr").onSnapshot((snap) => { for (const d of snap.docs) translations.set(d.id, d.data()); }, () => {});
   watchSessions();
+  watchSurveys();
   watchCards();
   refresh();
+  saveHeld();
 }
 
 // ── 시작 ────────────────────────────────────────────────────────────────────
@@ -626,14 +668,17 @@ async function start(saved) {
   buildQuick();
   buildControls();
   update(state.list);
+  bigDraw = flow.mode === "survey";
   $("loading").hidden = true;
 
   $("home-link").addEventListener("click", () => go("home"));
   $("go-one").addEventListener("click", () => begin("1on1"));
   $("go-group").addEventListener("click", () => begin("fgd"));
-  $("resume-all").addEventListener("click", () => openSheet("지난 대화", () => [h("ul", { class: "rows" }, sessionList().map(sessionRow))]));
+  $("go-survey").addEventListener("click", () => begin("survey"));
+  $("resume-all").addEventListener("click", () => openSheet("지난 기록", () => [h("ul", { class: "rows" }, pastList().map(pastRow))]));
   $("pp-size").addEventListener("change", (e) => { state.size = +e.target.value; update(); });
   $("reroll").addEventListener("click", () => { state.seed = state.seed >= 9999 ? 1 : state.seed + 1; flow.off = []; update(); });
+  $("pp-all").addEventListener("click", openDrawn);
   $("more-open").addEventListener("click", () => { syncControls(); $("more").showModal(); });
   $("controls").addEventListener("change", (e) => readControl(e.target));
   $("reset").addEventListener("click", () => {
@@ -644,6 +689,7 @@ async function start(saved) {
   $("save").addEventListener("click", saveGroup);
   $("pp-next").addEventListener("click", () => {
     if (talk.ctl) return toast("지금 답을 받고 있어요. 다 받은 뒤에 눌러 주세요.");
+    if (flow.mode === "survey") return seatSurvey(drawn.map((p) => p.uuid));
     dropSession();
     flow.keep = null;
     openTalk();
@@ -656,11 +702,13 @@ async function start(saved) {
   addEventListener("claude:export", (e) => e.detail.setRows("#roster", drawn.map(rosterRow)));
 
   startTalk();
+  startSurvey();
   startCards(saved && saved.card);
   if (saved && saved.input) $("tk-input").value = saved.input;
   if (saved && saved.draft) talk.draft = saved.draft;
+  for (const x of (saved && saved.held) || []) sv.held.add(x);
   go(flow.step);
-  window.claude?.hot?.snapshot?.(() => ({ state, flow: { ...flow, session: flow.session && plainSession(flow.session) }, input: $("tk-input").value, draft: talk.draft, card: cardDraft() }));
+  window.claude?.hot?.snapshot?.(() => ({ state, flow: { ...flow, session: flow.session && plainSession(flow.session), sv: flow.sv && plainSurvey(flow.sv) }, input: $("tk-input").value, draft: talk.draft, held: [...sv.held].filter((x) => x !== flow.sv).map(plainSurvey), card: cardDraft() }));
   connectDb();
   window.claude?.use?.("downloads").then((d) => { downloads = d || null; refresh(); });
   const claudeFn = window.claude?.use ? window.claude.use("sample") : Promise.resolve(null);

@@ -116,6 +116,27 @@ const GUIDE = {
         ja: "発言の長さと割り込み方は、自分の性格に合わせます。" },
     ],
   },
+  survey: {
+    title: "설문 응답자 추가 지침", when: "설문에서 한 사람이 답할 때 공통 지침 뒤에 덧붙습니다. 한 사람이 모든 질문에 한 번에 답합니다.",
+    head: { ko: "이번에는 마주 앉은 인터뷰가 아니라, 같은 질문에 한 사람씩 답하는 설문입니다.", ja: "【アンケートでの答え方】今回は対面のインタビューではなく、同じ質問に一人ずつ答えるアンケートです。" },
+    rules: [
+      { name: "보기 없이 자기 말로",
+        ko: "질문마다 자기 답을 먼저 분명히 말하고, 이유나 구체적인 장면을 하나만 덧붙입니다. 질문 하나에 1~3문장입니다. 성격 줄의 길이 기준에 따라 짧은 사람은 한 문장, 긴 사람은 세 문장까지 씁니다.",
+        ja: "質問ごとに、まず自分の答えをはっきり言い、そのあとに理由や具体的な場面を一つだけ添えます。一問につき1〜3文です。「性格」の行の目安が短い人は1文、長い人でも3文までにします。" },
+      { name: "모르거나 관심 없으면 그대로",
+        ko: "모르는 것, 어느 쪽도 아닌 것, 관심 없는 것은 억지로 정하지 않고 그렇다고 답합니다. 묻는 사람이 좋아할 답을 고르지 않습니다.",
+        ja: "分からないこと、どちらでもないこと、関心がないことは、無理に決めずにそのまま答えます。聞いている側が喜びそうな答えを選びません。" },
+      { name: "한 문제씩 따로 답한다",
+        ko: "질문마다 물은 것에만 답합니다. 앞의 답에 맞추려고 뒤의 답을 꾸미지 않고, 같은 이유나 같은 일화를 여러 질문에 되풀이하지 않습니다.",
+        ja: "一問ずつ、その質問で聞かれたことだけに答えます。前の答えに合わせて後の答えを整えません。同じ理由や同じエピソードを、いくつもの質問で使い回しません。" },
+      { name: "다른 사람의 답은 모른다",
+        ko: "다른 응답자의 답은 보이지 않습니다. 모두가 어떻게 답할지 생각하지 않고 자기 경우만 말합니다.",
+        ja: "ほかの回答者の答えは見えません。みんながどう答えるかは考えず、自分の場合だけを話します。" },
+      { name: "답의 형식 (설문)",
+        ko: "모든 질문에 번호 순서대로 답합니다. 질문마다 번호를 적고, 그 질문의 일본어 답과 한국어 번역을 차례로 씁니다.",
+        ja: "すべての質問に、番号の順で答えます。質問ごとに「【1】」のような番号の行から始め、その質問の日本語の答え、「===KO===」だけの行、その韓国語訳の順に書きます。質問文は書き写しません。" },
+    ],
+  },
   mod: {
     title: "AI 사회자 지침", when: "좌담회에서 AI 사회자를 켰을 때, 질문을 할 때마다 들어갑니다.",
     head: { ko: "당신은 좌담회의 사회자입니다.", ja: "あなたはグループインタビューの司会者です。" },
@@ -210,6 +231,12 @@ function stashTyped() {
 /** 시작하지 않은 질문에 내가 쓴 글이 있으면 간직한다. 홈에서 다시 연다.
  *  ponytail: 하나만 간직한다. 두 개를 오가며 쓰는 일이 생기면 목록으로 늘린다. */
 function parkDraft() {
+  if (flow.mode === "survey") {
+    const s = flow.sv;
+    if (!s || s.started || !s.people.length || !(s.topic.trim() || s.questions.length)) return;
+    talk.draft = { flow, input: "" };
+    return void setTimeout(toast, 0, "쓰던 질문은 홈의 '이어서 하기'에 남겨 뒀어요.");
+  }
   const ours = [PRESET.introCard.text, ...PRESET.sets.flatMap((x) => [x.topic, x.topicKnown, ...x.questions.map((q) => q.text)])], input = $("tk-input").value.trim();
   const texts = [input, ...[flow, ...Object.values(flow.drafts)].flatMap((x) => [x.topic, ...x.questions.map((q) => q.text)])];
   if (!flow.mode || flow.far < 1 || !texts.some((x) => x.trim() && !ours.includes(x.trim()))) return;
@@ -223,10 +250,11 @@ function openDraft() {
   leaveSession();
   flow = d.flow;
   $("tk-input").value = d.input;
-  go("talk");
+  go(steps()[1][0]);
 }
 /** 열려 있던 대화를 놓기 전에, 쓰던 글과 고친 질문을 그 대화에 남긴다. 달라진 것이 없으면 저장하지 않는다(홈의 순서가 바뀐다). */
 function leaveSession() {
+  hushSurvey();
   const s = flow.session;
   if (!s) return parkDraft();
   if (!s.turns.length) return;
@@ -757,9 +785,10 @@ const cardText = (c, ref) => `「${c.title}」\n${c.body}${c.image && !unsent(c.
 
 /** 이번 호출에 필요한 것: 본인에 대한 글 + 같이 보낼 이미지(이 대화에서 보여 준 자료의 것).
  *  호출은 기억이 없으므로 보여 준 자료와 이미지를 매번 다시 보낸다. 이것이 대화 중의 기억이다.
- *  전부터 아는 자료는 글만 넣는다: 열성 팬은 열 장이 넘어 답할 때마다 사진을 모두 보내면 느리고 사용량이 커진다. */
-async function material(s, p) {
-  const sent = sendable(s.turns), signal = talk.ctl.signal, level = levelOf(p); // 답을 기다리는 사이에 아는 정도를 바꿔도, 이 호출은 지금 값으로 하고 문서에도 이 값을 남긴다
+ *  전부터 아는 자료는 글만 넣는다: 열성 팬은 열 장이 넘어 답할 때마다 사진을 모두 보내면 느리고 사용량이 커진다.
+ *  level: 설문은 아는 정도를 모두에게 같게 주므로 따로 넘긴다. */
+async function material(s, p, level = levelOf(p)) {
+  const sent = sendable(s.turns), signal = talk.ctl.signal; // 답을 기다리는 사이에 아는 정도를 바꿔도, 이 호출은 지금 값으로 하고 문서에도 이 값을 남긴다
   talk.sent = sent;
   const got = await Promise.race([Promise.allSettled(sent.map((id) => cardBlob({ id }))), new Promise((_, stop) => signal.addEventListener("abort", () => stop({ code: "cancelled" })))]); // 사진을 기다리는 중에도 멈출 수 있게
   const lost = sent.filter((_, i) => got[i].status === "rejected");
