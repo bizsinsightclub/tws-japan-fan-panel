@@ -156,7 +156,7 @@ function begin(mode, pick) {
   loadSet(flow.set);
   $("tk-input").value = "";
   if (pick) { flow.pick = pick.uuid; return openTalk(); }
-  if (mode === "survey") { flow.sv = blankSurvey(); hall.state = null; } // 앞 설문에서 켜 보기만 한 이름은 남기지 않는다
+  if (mode === "survey") { flow.sv = blankSurvey(); hall.state = null; } // 앞 설문에서 켜 보기만 한 단추는 남기지 않는다
   go("people");
 }
 
@@ -328,7 +328,7 @@ function renderPeople() {
   note.classList.toggle("plain", !noFrugal || few);
   note.replaceChildren(...notes.filter(Boolean));
 
-  $("quick").hidden = survey; // 설문은 객석의 이름을 눌러 고른다(hall.js)
+  $("quick").hidden = survey; // 설문은 객석 옆의 단추로 고른다(hall.js)
   if (survey !== ($("pp-title").parentNode === $("pp-line"))) survey ? $("pp-line").prepend($("pp-title")) : $("quick").before($("pp-title")); // 설문은 제목과 인원을 한 줄에 두어 낮은 창에서도 객석이 다 보이게
   $("pp-mix").hidden = !survey;
   $("pp-all").hidden = $("hall-apply").hidden = true; // 설문이면 renderHall 이 보인다
