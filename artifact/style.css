@@ -85,6 +85,7 @@ main { padding: 32px 24px 0; }
 /* 주 버튼은 언제나 화면 아래 같은 자리에 있다 */
 .bar { position: sticky; bottom: 0; z-index: 5; margin-top: auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding: 16px 0; background: var(--background); border-top: 1px solid var(--line); }
 .bar > p { margin-right: auto; flex: 1 1 150px; }
+#sv-note { flex-basis: 100%; } /* 버튼 둘이 한 줄에 놓이게 안내문은 제 줄에 */
 
 /* 홈 */
 #view-home { gap: 32px; padding: 16px 0 48px; }
@@ -240,6 +241,9 @@ progress::-moz-progress-bar { background: var(--chart); }
 .track .bar-fill { display: block; height: 100%; border-radius: var(--r-sm); background: var(--chart); transition: width var(--enter); }
 .res.none .bar-fill { background: var(--muted); }
 .res .val { text-align: right; }
+.res-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.res-foot .mini { margin-left: auto; }
+.opt-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .said-some { display: flex; flex-direction: column; gap: 8px; }
 .answers { display: flex; flex-direction: column; gap: 16px; }
 .answers li + li { padding-top: 16px; border-top: 1px solid var(--line); }
