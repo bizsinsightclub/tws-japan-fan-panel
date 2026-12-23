@@ -6,6 +6,8 @@
 const L = window.LABELS;
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString("ko-KR");
+/** 바뀐 때만 적는다. 같은 글을 다시 적으면 화면 낭독기가 되풀이해 읽는다. */
+const setText = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 /** 저장된 시각(세계 표준시)을 이 PC의 시간 "2026-12-22 08:31" 로 적는다. */
 const stamp = (iso) => { const d = new Date(iso); if (!iso || isNaN(d)) return ""; return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace("T", " "); };
 
@@ -37,6 +39,7 @@ function toast(text) {
 const LEVELS = ["very low", "low", "average", "high", "very high"];
 const TIERS = ["학생", "중소", "중견", "대기업", "공무원", "기타(농림어업 등)"];
 const BANDS = ["18-19", "20-24", "25-29", "30-35"];
+const bandName = (v) => v.replace("-", "~") + "세";
 const METROS = ["수도권", "간사이", "나고야·후쿠오카", "지방"];
 const FRUGAL = { all: "상관없음", only: "돈에 신중한 사람만", exclude: "돈에 신중한 사람 빼기" };
 // K-POP 묶음은 팬이 아니라 취미로 K-POP을 적은 사람이라, 화면에는 그렇게 적는다(데이터 값 "A_K-POP" 은 그대로).
@@ -61,7 +64,7 @@ function traitLine(p) {
 // mode: 없음 = 고른 값 중 하나와 같으면 통과 / "all" = 고른 것 전부 보유 / "any" = 하나라도 보유. quick: 첫 화면의 알약으로만 고른다.
 const FIELDS = [
   { quick: true, key: "sex", label: "성별", ko: L.SEX },
-  { quick: true, key: "band", label: "나이", ko: (v) => v + "세" },
+  { quick: true, key: "band", label: "나이", ko: bandName },
   { quick: true, key: "metro", label: "지역" },
   { quick: true, key: "ways", src: "flags", mode: "any", label: "즐기는 방식", ko: PRESET.wayWords },
   { group: "대상", open: true, type: "core" },
@@ -153,7 +156,7 @@ function begin(mode, pick) {
   loadSet(flow.set);
   $("tk-input").value = "";
   if (pick) { flow.pick = pick.uuid; return openTalk(); }
-  if (mode === "survey") flow.sv = blankSurvey();
+  if (mode === "survey") { flow.sv = blankSurvey(); hall.state = null; } // 앞 설문에서 켜 보기만 한 이름은 남기지 않는다
   go("people");
 }
 
@@ -304,7 +307,7 @@ function renderPeople() {
   $("pp-title").textContent = survey ? "어떤 팬들에게 물어볼까요?" : "어떤 팬과 이야기할까요?";
   for (const c of $("quick").querySelectorAll(".chip")) c.setAttribute("aria-pressed", String(c.dataset.values.split("|").every((v) => state[c.dataset.key].includes(v))));
   const here = drawn.filter((p) => !flow.off.includes(p.uuid));
-  $("pp-count").textContent = survey && state.list ? `골라 둔 ${drawn.length}명이에요.` : !matched.length ? "조건에 맞는 사람이 없어요." : fgd || survey ? `${fmt(matched.length)}명 중 ${drawn.length}명을 뽑았어요.` : `${fmt(matched.length)}명 중 ${drawn.length}명이에요. 이야기할 사람을 누르세요.`;
+  $("pp-count").textContent = survey && state.list ? `골라 둔 ${drawn.length}명이에요.` : !matched.length ? "조건에 맞는 사람이 없어요." : fgd || survey ? `${survey && quickWords(state) ? quickWords(state) + " " : ""}${fmt(matched.length)}명 중 ${drawn.length}명을 뽑았어요.` : `${fmt(matched.length)}명 중 ${drawn.length}명이에요. 이야기할 사람을 누르세요.`;
   $("pp-size-wrap").hidden = !fgd && !survey;
   $("pp-size").replaceChildren(...[...new Set([...(survey ? SV.sizes : [4, 5, 6, 7, 8]), state.size])].sort((a, b) => a - b).map((n) => h("option", { value: String(n), text: `${n}명` })));
   $("pp-size").value = String(state.size);
@@ -320,18 +323,19 @@ function renderPeople() {
   const clear = () => { state = { ...structuredClone(DEFAULT), size: state.size, seed: state.seed }; update(); };
   const notes = !matched.length || few ? [h("span", { text: matched.length ? `조건에 맞는 사람이 ${matched.length}명뿐이에요. 좌담회는 4명부터 할 수 있어요.` : "조건을 줄이면 사람이 나와요." }), btn("조건 모두 지우기", clear)]
     : noFrugal ? [h("span", { text: "돈에 신중한 사람이 한 명도 없어요. 모두 쉽게 지갑을 여는 자리가 되면 반대 의견이 덜 나올 수 있어요." }), matched.some((p) => p.frugal) && btn("섞어서 다시 뽑기", mixIn)]
-      : extra.length ? [h("span", { text: `더 건 조건: ${extra.join(", ")}` }), btn("이 조건 지우기", () => { const q = Object.fromEntries(FIELDS.filter((f) => f.quick).map((f) => [f.key, state[f.key]])); clear(); Object.assign(state, q); update(); })] : [];
+      : extra.length ? [h("span", { text: `더 건 조건: ${extra.join(", ")}` }), btn("이 조건 지우기", () => { const q = Object.fromEntries(FIELDS.filter((f) => f.quick).map((f) => [f.key, state[f.key]])); hall.state = state = { ...structuredClone(DEFAULT), size: state.size, seed: state.seed, ...q }; update(); })] : [];
   note.hidden = !notes.length;
   note.classList.toggle("plain", !noFrugal || few);
   note.replaceChildren(...notes.filter(Boolean));
 
-  $("pp-mix").hidden = !survey || !drawn.length;
+  $("quick").hidden = survey; // 설문은 객석의 이름을 눌러 고른다(hall.js)
+  if (survey !== ($("pp-title").parentNode === $("pp-line"))) survey ? $("pp-line").prepend($("pp-title")) : $("quick").before($("pp-title")); // 설문은 제목과 인원을 한 줄에 두어 낮은 창에서도 객석이 다 보이게
+  $("pp-mix").hidden = !survey;
+  $("pp-all").hidden = $("hall-apply").hidden = true; // 설문이면 renderHall 이 보인다
   $("roster").hidden = survey;
   if (survey) {
-    $("pp-dist").replaceChildren(...distOf(drawn, SURVEY_CHARTS));
     $("pp-bar").hidden = false;
-    $("pp-foot").textContent = "";
-    $("pp-next").textContent = `이 ${drawn.length}명으로 계속`;
+    renderHall(); // 아래 줄의 글과 버튼까지 적는다
     $("pp-next").disabled = !drawn.length;
     return;
   }
@@ -346,7 +350,7 @@ function renderPeople() {
 
   $("pp-bar").hidden = !fgd;
   const ok = here.length >= 4 && here.length <= 8;
-  $("pp-foot").textContent = ok ? "빼고 싶은 사람은 체크를 끄세요." : `좌담회는 4~8명으로 해요. 지금은 ${here.length}명이에요.`;
+  setText("pp-foot", ok ? "빼고 싶은 사람은 체크를 끄세요." : `좌담회는 4~8명으로 해요. 지금은 ${here.length}명이에요.`);
   $("pp-next").textContent = `이 ${here.length}명으로 계속`;
   $("pp-next").disabled = !ok;
 }
@@ -456,11 +460,11 @@ function readControl(el) {
 const CHARTS = [
   { key: "seg", title: "덕질 묶음", ko: segName },
   { key: "sex", title: "성별", ko: (v) => L.SEX[v] },
-  { key: "band", title: "나이대", order: BANDS, ko: (v) => v + "세" },
+  { key: "band", title: "나이대", order: BANDS, ko: bandName },
   { key: "metro", title: "지역", order: METROS },
   { key: "tier", title: "직업 규모", order: TIERS },
 ];
-// 설문에 답할 사람들의 구성. 즐기는 방식은 한 사람이 여러 개일 수 있다
+// 설문에 답할 사람들의 구성(Word 문서의 표). 즐기는 방식은 한 사람이 여러 개일 수 있다
 const SURVEY_CHARTS = [...CHARTS.slice(1, 4), { key: "flags", title: "즐기는 방식 (겹칠 수 있음)", order: Object.keys(PRESET.wayWords), ko: (v) => PRESET.wayWords[v] }];
 const renderDist = () => $("dist").replaceChildren(...distOf(matched, CHARTS));
 /** 항목의 값마다 몇 명인지 */
@@ -700,6 +704,7 @@ async function start(saved) {
   if (saved && saved.flow) flow = { ...blankFlow(null), ...saved.flow, step: saved.flow.step === "ask" ? "talk" : saved.flow.step || "home" }; // ask: 질문 단계가 따로 있던 때의 상태
   settle(); // 첫 답을 받는 도중에 다시 열렸으면 시작 전으로
   buildQuick();
+  buildHall();
   buildControls();
   update(state.list);
   bigDraw = flow.mode === "survey";
@@ -712,7 +717,7 @@ async function start(saved) {
   $("resume-all").addEventListener("click", () => openSheet("지난 기록", () => [pastList().length ? h("ul", { class: "rows" }, pastList().map(pastRow)) : h("p", { text: "지난 기록이 없어요." })]));
   $("pp-size").addEventListener("change", (e) => { state.size = +e.target.value; update(); });
   $("reroll").addEventListener("click", () => { state.seed = state.seed >= 9999 ? 1 : state.seed + 1; flow.off = []; update(); });
-  $("pp-all").addEventListener("click", openDrawn);
+  $("pp-all").addEventListener("click", (e) => { if (e.detail < 2) openDrawn(); }); // 같은 자리의 "이런 사람만 뽑기"를 두 번 누른 것은 받지 않는다
   $("more-open").addEventListener("click", () => { syncControls(); $("more").showModal(); });
   $("controls").addEventListener("change", (e) => readControl(e.target));
   $("reset").addEventListener("click", () => {

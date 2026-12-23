@@ -127,7 +127,9 @@ main { padding: 32px 24px 0; }
 .chip:hover { border-color: var(--primary); }
 .chip[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: transparent; }
 .pp-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.pp-line > p { flex: 1 1 240px; }
+.pp-line > p { flex: 1 1 240px; line-height: 1.4; }
+.pp-line > h1 { flex: 1 0 100%; margin-bottom: 16px; }
+@media (min-width: 900px) { .pp-line > h1 { flex: none; margin: 0 16px 0 0; } .pp-line > h1 ~ p { flex-basis: 160px; } }
 .notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 12px 16px; border-radius: var(--r-md); background: var(--caution-soft); color: var(--caution); font-size: 14px; line-height: 1.5; }
 .notice.plain { background: var(--surface); color: var(--ink); }
 .notice > span { flex: 1 1 260px; }
@@ -224,8 +226,48 @@ button.who:hover .nm { color: var(--primary); }
 .fresh .composer { border-top: 0; }
 .fresh .own:has(textarea[hidden]) { outline: 0; }
 
-/* 설문: 1 사람의 구성, 2 질문 정하기, 3 결과 */
-.mix { align-self: stretch; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px 48px; }
+/* 설문의 1 사람: 응원봉 객석. 이름을 누르는 곳과 객석이 한 판이다 (그림은 hall.js) */
+html:has(#view-people:not([hidden]) > #pp-mix:not([hidden])) { scrollbar-gutter: stable; } /* 객석의 높이는 너비를 따른다. 스크롤 막대가 생겼다 없어졌다 하며 끝없이 다시 그리지 않게 */
+.hall { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.hall-in { position: relative; display: flex; flex-direction: column; gap: 16px; }
+.hall-seats { position: relative; }
+.hall-seats canvas { display: block; width: 100%; height: var(--h); }
+.hall-stage { display: block; text-align: center; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.hall-stage b { position: absolute; left: 50%; top: calc(var(--h) - 8px); transform: translate(-50%, -100%); color: var(--ink); font: 700 44px/1.15 var(--font); letter-spacing: -0.03em; white-space: nowrap; }
+.small .hall-stage b { font-size: 28px; }
+.hall-stage span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lights { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.lights legend { padding: 0 0 8px; color: var(--muted); font-size: 14px; font-weight: 500; }
+.wing.right { display: flex; flex-wrap: wrap; gap: 16px 32px; }
+.light { min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-full); background: var(--raised); font: 500 14px/1.4 var(--font); cursor: pointer; transition: border-color var(--state), background-color var(--state), color var(--state); }
+.light::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: var(--r-full); background: var(--muted); opacity: 0.4; transition: box-shadow var(--state), background-color var(--state); }
+.light:hover { border-color: var(--primary); }
+.light b { font-weight: 600; }
+.light.few { color: var(--caution); }
+.light[aria-pressed="true"] { background: var(--primary-soft); color: var(--primary); border-color: transparent; }
+.light[aria-pressed="true"]::before { opacity: 1; background: var(--ink); box-shadow: 0 0 8px 3px var(--primary); }
+.hall-ages .light { position: absolute; width: 84px; transform: translate(-50%, -50%); padding: 0 4px; border-color: transparent; background: none; white-space: nowrap; }
+.hall-ages .light, .wide .sex .light { flex-wrap: wrap; justify-content: center; align-content: center; gap: 0 4px; line-height: 1.3; }
+.hall-ages .light b, .wide .sex .light b { flex: 1 0 100%; margin: 0; text-align: center; }
+.hall-ages .light:not(.few):not([aria-pressed="true"]) > span:first-child { color: var(--muted); }
+.hall-ages .light:hover { background: var(--raised); }
+.hall-ages .light[aria-pressed="true"] { background: var(--primary-soft); }
+.small .hall-ages .light { width: 24%; padding: 0; }
+.small .light::before { display: none; }
+.hall-note { color: var(--muted); font-size: 14px; line-height: 1.5; }
+.wide .hall-stage { position: absolute; left: 50%; bottom: 8px; width: var(--stage); transform: translateX(-50%); }
+.wide .hall-stage b { position: static; display: block; transform: none; }
+.wide .hall-stage span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; text-wrap: balance; }
+.wide .wing { position: absolute; left: 0; top: 0; width: 152px; }
+.wide .wing.right { left: auto; right: 0; flex-direction: column; gap: 8px; }
+.wide .lights { flex-direction: column; flex-wrap: nowrap; gap: 0; }
+.wide .lights.sex { display: grid; grid-template-columns: 1fr 1fr; }
+.wide .wing .light { width: 100%; padding: 0 12px; border-color: transparent; background: none; line-height: 1.3; text-align: left; }
+.wide .wing .light:hover { background: var(--raised); }
+.wide .wing .light[aria-pressed="true"] { background: var(--primary-soft); }
+.wide .wing .light b { margin-left: auto; white-space: nowrap; }
+
+/* 설문: 2 질문 정하기, 3 결과 */
 .sv-setup, .sv-list, .sv-cards, .result { display: flex; flex-direction: column; gap: 16px; }
 .sv-cards { gap: 8px; }
 .sv-line { display: flex; flex-wrap: wrap; gap: 8px 24px; }
