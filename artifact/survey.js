@@ -1,12 +1,12 @@
-// 설문: 같은 질문을 수백 명에게 묻는다. 홈 → 1 사람 → 2 설문(질문 정하기) → 3 결과(답을 받으며 바로 센다).
+// 설문: 같은 질문을 여러 명(20~300명)에게 묻는다. 홈 → 1 사람 → 2 설문(질문 정하기) → 3 결과(답을 받으며 바로 센다).
 // 참가자에게는 보기를 보여 주지 않고 말로 답하게 한다. 보기는 먼저 받은 답을 듣고 따로 부른 Claude 가 짓고, 말을 보기로 나누는 일도 따로 부른 Claude 가 답만 보고 한다.
 // 참가자가 보기를 본 적이 없으므로, 보기는 언제 고쳐도 다시 묻지 않고 나누기만 다시 하면 된다.
 // 화면을 연 사람의 Claude 로 돌아간다. 버튼 한 번에 세 명씩 차례로 묻고, 제한에 걸리면 멈춘다. 스스로 다시 부르지 않는다.
 // app.js 의 flow·pool·byId·sample·db·h·$·btn·toast 와 talk.js·cards.js 의 부품을 그대로 쓴다.
 "use strict";
 
-const SV = { size: 200, sizes: [20, 50, 100, 200, 300], counts: [3, 5, 7, 10], questions: 10, options: 8, cards: 3, first: 20, part: 15, batch: 40, hear: 400 }; // first: 먼저 묻는 사람 수(이 사람들의 답으로 보기를 짓는다), part: 문서 하나에 담는 사람 수(문서 상한 256KB. 이미 저장한 설문이 있으므로 바꾸지 않는다), batch: 한 번에 나눌 답의 수, hear: 보기를 지을 때 한 번에 읽는 답의 수
-const sv = { near: [], far: [], held: new Set(), note: "", from: null, paint: [] }; // near: 이 브라우저에 저장한 설문, far: 저장소의 설문, held: 저장하는 중이거나 저장하지 못해 화면이 들고 있는 설문, from: 이번에 묻기 시작한 때, paint: 답이 올 때마다 다시 칠할 곳
+const SV = { size: 200, sizes: [20, 50, 100, 200, 300], counts: [3, 5, 7, 10], questions: 10, options: 8, cards: 3, first: 20, part: 15, batch: 40, hear: 400, read: 50000 }; // first: 먼저 묻는 사람 수(이 사람들의 답으로 보기를 짓는다), part: 문서 하나에 담는 사람 수(문서 상한 256KB. 이미 저장한 설문이 있으므로 바꾸지 않는다), batch: 한 번에 나눌 답의 수, hear: 보기를 지을 때 한 번에 읽는 답의 수, read: 요약할 때 읽는 답의 글자 수(한 번에 보낼 수 있는 글이 256KB 라, 질문과 자료를 꽉 채워도 넘지 않는 만큼)
+const sv = { near: [], far: [], held: new Set(), note: "", from: null, paint: [], live: null, lost: null, drawn: "" }; // near: 이 브라우저에 저장한 설문, far: 저장소의 설문, held: 저장하는 중이거나 저장하지 못해 화면이 들고 있는 설문, from: 이번에 묻기 시작한 때, paint: 답이 올 때마다 다시 칠할 곳, live: 지금 받고 있는 요약, lost: 요약을 받지 못한 설문과 까닭 [설문, 까닭], drawn: 마지막으로 그린 요약 칸
 
 // 추천 설문을 만들 때, 답을 듣고 보기를 지을 때, 답을 보기로 나눌 때의 지침(한국어). 첫 줄은 머리말, "- " 줄은 항목. '지침 보기' 창이 이 글을 그대로 보여 준다. 답의 모양(…_FORMAT)은 부를 때 뒤에 붙인다.
 const DRAFT_PROMPT = `일본의 아이돌·K-POP 팬(18~35세)에게 할 설문의 질문을 한국어로 만들어 주세요. 응답자는 질문만 읽고 말로 답합니다. 답을 나눠 셀 보기는 답을 들은 뒤에 따로 만드니 적지 않습니다.
@@ -37,11 +37,21 @@ const SORT_FORMAT = `설명 없이 답의 번호와 보기 번호만 한 줄에 
 1-1: 2
 1-2: 1, 3
 2-1: 0`;
+const DIGEST_PROMPT = `아래는 가상의 일본 아이돌·K-POP 팬들에게 한 설문의 결과입니다. 사람들은 보기를 보지 않고 말로 답했고, 그 말을 나중에 보기로 나눠 셌습니다. 바쁜 기획자가 1분 안에 읽을 수 있게 한국어로 요약해 주세요.
+- 순서: 1) 한 줄 요약  2) 눈에 띄는 반응  3) 걸리는 점  4) 갈린 곳  5) 다음에 더 물어볼 것
+- 항목마다 "1) 소제목"을 한 줄에 쓰고, 그 아래 줄부터 해요체로 내용을 씁니다. 1)은 한 문장, 나머지는 짧은 문장 두세 개입니다. 한 문장에 숫자를 두 개 넘게 넣지 않습니다. 질문을 차례로 되풀이하지 않고, 여러 질문의 답을 이어 읽었을 때 보이는 것을 씁니다.
+- 사람 수는 결과에 적힌 숫자만 그대로 씁니다. 더하거나 빼서 새 숫자를 만들지 않고, 비율이나 "대부분의 팬" 같은 말로 바꾸지 않습니다. 두세 명 차이는 어느 쪽이 많다고 쓰지 않습니다.
+- 실제 팬도 그렇다고 넓혀 말하지 않고, 이 응답자들이 그렇게 답했다고 씁니다. 구매나 흥행을 예측하지 않고, 기획을 어떻게 바꾸라고 권하지 않습니다.
+- 싫다, 와닿지 않는다, 관심 없다는 말은 어느 질문에서 나왔든 3)에 씁니다. 한 사람만 말했어도 가장 날카로운 말을 하나 넣습니다. 걸린다는 답이 없으면 없다고 씁니다.
+- 2)와 3)에는 답을 하나씩 인용합니다. 인용은 답에 적힌 한국어 문장에서 그대로 따오고, 따옴표 안의 말을 바꾸거나 이어 붙이지 않습니다. '~라면' 같은 조건이 붙은 말은 조건까지 함께 적습니다.
+- 여러 사람이 같은 장면을 같은 까닭으로 말했으면 그렇다고 알리고, 5)에서 다른 자료나 질문으로 다시 확인할 것으로 둡니다.
+- 5)에는 바로 물을 수 있는 질문을 두 개까지 씁니다. 바라는 답이 드러나지 않게 씁니다.
+- 마크다운 기호 없이 번호와 줄바꿈만 씁니다. 줄 앞에 '-'나 '·' 같은 기호도 붙이지 않습니다.`;
 
 // ── 설문 하나 ─────────────────────────────────────────────────────────────────
-// 모양: { id, topic, level, cardIds:[자료 id], cards:[그때 보여 준 자료], questions:[{text, options, multi, mine, made, at, words}], people:[uuid], answers:{uuid:[{ja, ko, pick, of}]}, calls, started, created }
+// 모양: { id, topic, level, cardIds:[자료 id], cards:[그때 보여 준 자료], questions:[{text, options, multi, mine, made, at, words}], people:[uuid], answers:{uuid:[{ja, ko, pick, of}]}, calls, started, created, digest?:{text, of, at, part} }
 // failed: 답을 받지 못한 사람(다음에 물을 때 맨 뒤로 미룬다). trouble: 마지막으로 보기로 나누지 못한 까닭(고칠 때 저장소에서 읽는다). pick: 보기 번호(1부터)의 배열. [] = 보기에 없는 답, 없음 = 아직 나누지 않음. mine: 사람이 쓰거나 고친 질문(추천을 다시 받아도 남긴다)
-// made: 답을 듣고 지은 보기, at: 보기를 정한 때, of: 그 답을 나눌 때의 at(다르면 옛 보기로 나눈 것이라 나누지 않은 답으로 친다), words: 답이 제각각이라 보기를 짓지 못한 질문
+// made: 답을 듣고 지은 보기, at: 보기를 정한 때, of: 그 답을 나눌 때의 at(다르면 옛 보기로 나눈 것이라 나누지 않은 답으로 친다), words: 답이 제각각이라 보기를 짓지 못한 질문, digest.of: 요약할 때의 상태(digestKey. 다르면 답이나 보기가 바뀌기 전의 요약이다), digest.at: 요약한 때, digest.part: 답이 많아 일부만 읽은 요약
 const blankSurvey = (was) => ({ id: crypto.randomUUID(), topic: "", level: 0, cardIds: [], cards: [], questions: [], people: [], answers: {}, calls: 0, started: false, ...structuredClone(was || {}) });
 const svTitle = (s) => String(s.topic || (s.questions[0] || {}).text || "설문");
 const closedQs = (s) => s.questions.flatMap((q, i) => (q.options.length ? [i] : []));
@@ -64,12 +74,12 @@ function sortGroups(s, skip) {
   }
   return out;
 }
-/** n 명에게 더 물을 때 부르는 횟수: 한 사람에 한 번, 보기를 짓는 한 번, 답을 나누는 몇 번 */
+/** n 명에게 더 물을 때 부르는 횟수: 한 사람에 한 번, 보기를 짓는 한 번, 답을 나누는 몇 번, 마지막 사람까지 물으면 요약 한 번 */
 function svCalls(s, n) {
   const bare = bareQs(s).length, done = answeredBy(s), all = closedQs(s).length + bare;
   if (!n && !bare) return sortGroups(s).length;
   const sort = n * all + done.reduce((sum, u) => sum + bare + undone(s, u).length, 0);
-  return n + (bare && n + done.length ? 1 : 0) + (all ? Math.ceil(sort / (Math.floor(SV.batch / all) * all)) : 0);
+  return n + (bare && n + done.length ? 1 : 0) + (n && n >= askable(s).length ? 1 : 0) + (all ? Math.ceil(sort / (Math.floor(SV.batch / all) * all)) : 0);
 }
 const svTurns = (s) => [...s.cards.map((card) => ({ kind: "card", card })), ...(answeredBy(s).length ? [{ kind: "say" }] : [])]; // 자료를 보내는 부품(material·noteSeen)이 대화 기록의 모양을 받는다
 const plainSurvey = ({ job, ...data }) => ({ ...structuredClone(data), unsaved: !!job && !!(job.saving || job.dirty.size || job.missed.size) }); // 새 버전으로 다시 열릴 때 넘기는 모양
@@ -88,21 +98,31 @@ const shelf = (store, mode, act) => new Promise((ok, no) => {
     tx.onerror = tx.onabort = () => { box.close(); no(tx.error); };
   };
 });
-const svDoc = ({ id, topic, level, cardIds, cards, questions, people, calls, created, updated, trouble = null }, done) => structuredClone({ id, topic, level, cardIds, cards, questions, people, calls, created, updated, trouble, done, started: true });
+const svDoc = ({ id, topic, level, cardIds, cards, questions, people, calls, created, updated, trouble = null, digest = null }, done) => structuredClone({ id, topic, level, cardIds, cards, questions, people, calls, created, updated, trouble, digest, done, started: true });
 
 const partOf = (s, u) => Math.floor(s.people.indexOf(u) / SV.part);
-/** 저장하는 일의 상태(문서에는 넣지 않는다). dirty: 써야 할 묶음, missed: 쓰지 못한 묶음, kept: 묶음마다 저장된 사람 수 */
+/** 저장하는 일의 상태(문서에는 넣지 않는다). dirty: 써야 할 묶음, missed: 쓰지 못한 묶음, kept: 묶음마다 저장된 사람 수, born: 저장소에 목록 문서가 있다 */
 function jobOf(s) {
   if (!s.job) { s.job = { dirty: new Set(), missed: new Set(), kept: {}, saving: null }; for (const u of answeredBy(s)) s.job.kept[partOf(s, u)] = (s.job.kept[partOf(s, u)] || 0) + 1; }
   return s.job;
 }
 async function putSurvey(s, k) {
-  const main = k === "main", job = jobOf(s), part = main ? null : s.people.filter((u) => s.answers[u] && partOf(s, u) === k);
-  const data = main ? svDoc(s, Math.max(Object.values(job.kept).reduce((a, b) => a + b, 0), (sv.far.find((d) => d.id === s.id) || {}).done || 0)) : { answers: structuredClone(Object.fromEntries(part.map((u) => [u, s.answers[u]]))) };
+  if (gone.has(s.id)) return void jobOf(s).missed.add(k); // 지우다 실패하면 다시 쓴다
+  const main = k === "main", far = sv.far.find((d) => d.id === s.id) || {}, job = jobOf(s), part = main ? null : s.people.filter((u) => s.answers[u] && partOf(s, u) === k);
+  const data = main ? svDoc(s, Math.max(Object.values(job.kept).reduce((a, b) => a + b, 0), far.done || 0)) : { answers: structuredClone(Object.fromEntries(part.map((u) => [u, s.answers[u]]))) };
+  if (main && !s.local) { // 다른 창에서 나중에 한 요약과 고친 보기를 지우지 않는다
+    if (digestAt(far) > digestAt(data)) data.digest = far.digest;
+    data.questions = data.questions.map((q, i) => { const f = (far.questions || [])[i]; return f && (f.at || 0) > (q.at || 0) ? f : q; });
+  }
   if (db && !s.local) {
     const ref = db.doc("surveys/" + s.id + (main ? "" : "/parts/" + k));
     try {
-      if (main) await ref.set(data);
+      if (main && job.born) try { await ref.update(data); } catch (e) { // 다른 창에서 지운 설문이다. 목록에 빈 설문만 남지 않게 답까지 모두 다시 쓴다
+        if (!e || e.code !== "invalid_argument") throw e;
+        Object.assign(job, { born: false, kept: {} });
+        for (const x of [...answeredBy(s).map((u) => partOf(s, u)), "main"]) job.dirty.add(x);
+      }
+      else if (main) { await ref.set(data); job.born = true; }
       else try { await ref.update(data); } catch (e) { if (!e || e.code !== "invalid_argument") throw e; await ref.set(data); } // 합쳐 쓴다(다른 창이 더 받은 답을 지우지 않게). 아직 없는 묶음이면 새로 쓴다
       if (!main) job.kept[k] = part.length;
     }
@@ -145,22 +165,44 @@ function keepSurvey(s, people = []) {
     job.saving = null;
     clearTimeout(job.again);
     if (!job.missed.size) sv.held.delete(s);
-    else if (db && !s.local) job.again = setTimeout(keepSurvey, 10000, s);
+    else if (db && !s.local && !gone.has(s.id)) job.again = setTimeout(keepSurvey, 10000, s);
     s !== flow.sv && flow.step === "home" ? renderHome() : paintResult();
   })();
 }
 
+/** 설문을 지운다. 목록에 보이는 문서를 먼저 지운다: 답부터 지우다 막히면 답을 잃은 설문이 목록에 남는다. */
+async function eraseSurvey(doc) {
+  const mine = [...new Set([flow.sv, ...sv.held])].filter((s) => s && s.id === doc.id && s.job);
+  for (const s of mine) await s.job.saving; // 쓰고 있던 것이 지운 뒤에 도착하면 되살아난다
+  if (doc.local) {
+    await shelf("main", "readwrite", (o) => o.delete(doc.id));
+    await shelf("parts", "readwrite", (o) => o.delete(IDBKeyRange.bound(doc.id + "/", doc.id + "/~"))).catch(() => {});
+  } else if (db) {
+    const parts = (await db.collection(`surveys/${doc.id}/parts`).get()).docs;
+    await db.doc("surveys/" + doc.id).delete();
+    for (const d of parts) await db.doc(`surveys/${doc.id}/parts/${d.id}`).delete().catch(() => {}); // ponytail: 여기서 막히면 보이지 않는 답 묶음이 저장소에 남는다. 쌓이면 주인 없는 묶음을 한꺼번에 지운다
+  }
+  for (const s of mine) { clearTimeout(s.job.again); sv.held.delete(s); }
+  for (const k of ["near", "far"]) sv[k] = sv[k].filter((d) => d.id !== doc.id);
+}
 function watchSurveys() {
-  db.collection("surveys").orderBy("updated", "desc").limit(20).onSnapshot((snap) => { sv.far = snap.docs.map((d) => ({ ...d.data(), id: d.id })); if (flow.step === "home") renderHome(); }, () => {});
+  db.collection("surveys").orderBy("updated", "desc").limit(20).onSnapshot((snap) => {
+    sv.far = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+    const s = flow.sv, far = s && !s.local && sv.far.find((d) => d.id === s.id);
+    if (far) jobOf(s).born = true;
+    if (far && digestAt(far) > digestAt(s) && !newerOf(s)) s.digest = far.digest; // 다른 창에서 한 요약
+    flow.step === "home" ? renderHome() : paintResult();
+  }, () => {});
 }
 const loadShelf = () => shelf("main", "readonly", (o) => o.getAll()).then((list) => { sv.near = list.map((d) => ({ ...d, local: true })); if (flow.step === "home") renderHome(); }, () => {});
+const digestAt = (s) => (s.digest || {}).at || 0;
 /** 다른 창에서 더 물었거나 보기를 고쳐, 저장소의 것이 이 화면보다 새로운 설문 */
 const newerOf = (s) => !s.local && sv.far.find((d) => d.id === s.id && ((d.done || 0) > answeredBy(s).length || (d.questions || []).some((q, i) => (q.at || 0) > ((s.questions[i] || {}).at || 0))));
 const nowFor = (q) => Math.max(Date.now(), (q.at || 0) + 1); // 시계가 빠른 다른 컴퓨터에서 고친 뒤에도 나중 것이 이긴다
 /** 홈에 보일 설문. 같은 설문이 두 곳에 있으면 나중에 저장한 것 */
 function surveyList() {
   const seen = new Set(), cur = flow.sv && flow.sv.started && (talk.ctl || !newerOf(flow.sv)) ? [flow.sv] : [];
-  return [...cur, ...sv.held, ...[...sv.near, ...sv.far].sort((a, b) => String(b.updated).localeCompare(String(a.updated)))].filter((d) => !seen.has(d.id) && seen.add(d.id));
+  return [...cur, ...sv.held, ...[...sv.near, ...sv.far].sort((a, b) => String(b.updated).localeCompare(String(a.updated)))].filter((d) => !gone.has(d.id) && !seen.has(d.id) && seen.add(d.id));
 }
 
 async function openSurvey(doc) {
@@ -171,9 +213,11 @@ async function openSurvey(doc) {
   let parts = null;
   try { parts = doc.local ? await shelf("parts", "readonly", (o) => o.getAll(IDBKeyRange.bound(doc.id + "/", doc.id + "/~"))) : (await db.collection(`surveys/${doc.id}/parts`).get()).docs.map((d) => d.data()); } catch (e) {}
   const answers = Object.assign({}, ...structuredClone(parts || []).map((x) => x.answers));
-  if (talk.ctl || flow !== was || flow.step !== step) return; // 읽는 사이에 다른 것을 시작했다
+  if (talk.ctl || flow !== was || flow.step !== step || gone.has(doc.id)) return; // 읽는 사이에 다른 것을 시작했거나 지웠다
   if (!parts || Object.keys(answers).length < (doc.done || 0)) return toast("답을 다 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요."); // 덜 받은 채로 이어 가면 저장된 답을 덮어쓴다
-  open({ ...blankSurvey(doc), answers });
+  const s = { ...blankSurvey(doc), answers };
+  jobOf(s).born = !doc.local;
+  open(s);
 }
 function surveyRow(doc) {
   return h("li", {}, h("button", { type: "button", class: "row", onclick: () => { $("sheet").close(); openSurvey(doc); } },
@@ -380,7 +424,33 @@ async function sortSome(s, group, signal) {
 }
 
 /** 버튼 한 번에 limit 명까지. 세 명씩 동시에 묻고, 답이 모이면 보기를 짓고, 그때그때 보기로 나눈다. */
-async function runSurvey(limit = Infinity, hear = true) {
+/** 요약에 넘길 글: 질문마다 보기와 사람 수, 그렇게 나눈 답. 답이 너무 많으면 보기마다 한 사람씩 돌아가며 담아, 적게 나온 답도 빠지지 않게 한다. */
+function digestInput(s) {
+  const rows = s.questions.flatMap((q, i) => { const t = tally(s, i); return q.options.length ? [...q.options.map((o, k) => [i, o, t.by[k]]), [i, "보기에 없는 답", t.none]] : [[i, "보기로 나누지 않은 답", answeredBy(s)]]; });
+  const said = rows.map(() => []), most = Math.max(...rows.map((r) => r[2].length));
+  let room = SV.read, part = false;
+  for (let k = 0; k < most; k++) rows.forEach(([i, , who], r) => { if (!who[k]) return; const t = saidText(s, who[k], i); if ((room -= t.length) > 0) said[r].push(t); else part = true; });
+  return { part, input: `${DIGEST_PROMPT}\n\n[주제] ${oneLine(s.topic) || "(없음)"}\n[응답자] ${answeredBy(s).length}명${part ? "\n[알림] 답이 많아 보기마다 일부만 실었습니다. 사람 수는 모두 센 것입니다. 실리지 않은 답이 있으므로, 그런 답이 없다거나 한 사람뿐이라고 쓰지 않습니다." : ""}${seenCards(s)}\n\n${s.questions.map((q, i) => `[질문 ${i + 1}] ${oneLine(q.text)}${q.options.length ? (q.multi ? " (한 사람이 여러 보기에 들어갈 수 있음)" : " (한 사람에 하나)") : ""}\n${rows.flatMap((r, n) => (r[0] === i ? [`${r[1]}: ${r[2].length}명`, ...said[n].map((t) => "- " + t)] : [])).join("\n")}`).join("\n\n")}` };
+}
+const canDigest = (s) => answeredBy(s).length > 0 && !unsorted(s).length && !bareQs(s).length;
+const digestKey = (s) => JSON.stringify([answeredBy(s).length, unsorted(s).length, s.questions.map((q) => q.at || 0)]);
+async function digestSurvey(s, signal) {
+  const { input, part } = digestInput(s), of = digestKey(s);
+  s.calls++;
+  sv.live = "";
+  paintResult();
+  try {
+    const { text, truncated } = await sample(input, { cache: false, modelTier: "default", signal, onText: (e) => { sv.live = e.text; if (flow.sv === s) paintDigest(); } });
+    if (truncated || !String(text || "").trim()) throw { code: "invalid_json" };
+    s.digest = { text: text.trim().replace(/\\(?=["'])/g, ""), of, at: Math.max(Date.now(), digestAt(s) + 1), part }; // 시계가 빠른 다른 컴퓨터의 옛 요약에 지지 않게
+  } catch (e) { // 답은 다 받았으므로 까닭은 요약 칸에 적는다
+    if (!signal.aborted) sv.lost = [s, e && e.reason === "usage_limit" ? "Claude 사용량이 다시 찬 뒤에 눌러 주세요." : e && e.code === "prompt_too_large" ? "답과 자료가 너무 길어요." : e && SV_STOP.includes(e.code) ? errorText(e) : "다시 눌러 주세요."];
+  }
+  sv.live = null;
+}
+
+/** limit: 이번에 물을 사람 수, hear: 보기가 없는 질문의 보기를 지을지, sum: 다 묻지 않았어도 요약할지 */
+async function runSurvey(limit = Infinity, hear = true, sum = false) {
   const s = flow.sv;
   if (talk.ctl) return toast(BUSY);
   if (!s.started) {
@@ -402,6 +472,7 @@ async function runSurvey(limit = Infinity, hear = true) {
   }
   const late = new Set(s.failed), todo = askable(s).sort((a, b) => late.has(a) - late.has(b)).slice(0, limit), tried = new Set();
   sv.from = { at: Date.now(), n: answeredBy(s).length, all: todo.length };
+  sv.lost = null;
   go("result");
   let stop = null, heard = hear ? 0 : 2; // heard: 0 보기를 짓기 전, 1 짓는 중, 2 지었거나 짓지 못함
   const miss = { ask: 0, sort: 0 };
@@ -443,6 +514,11 @@ async function runSurvey(limit = Infinity, hear = true) {
   await hearDue(stop && askable(s).some((u) => !(s.failed || []).includes(u)) ? SV.first : 1); // 막혀서 멈췄고 물을 사람이 남았으면, 몇 명의 답만으로 짓지 않는다
   await crew(async () => { while (await sortDue(true)); });
   if (!unsorted(s).length && !bareQs(s).length) delete s.trouble;
+  const all = sv.from.all && askable(s).every((u) => (s.failed || []).includes(u)) && (s.digest || {}).of !== digestKey(s); // 끝내 답하지 않는 사람은 기다리지 않는다
+  if ((!stop || stop.asked) && (sum || all) && canDigest(s)) { // 마지막 사람까지 물었으면 이어서 요약한다
+    await digestSurvey(s, signal);
+    if (signal.aborted) stop = { code: "cancelled" };
+  }
   talk.ctl = sv.from = null;
   const held = document.activeElement === $("rs-stop");
   sv.note = !stop ? "" : stop.code === "cancelled" ? "멈췄어요. 받은 답은 그대로 있어요." : stop.code === "missed" ? (!stop.asked ? "" : askable(s).every((u) => (s.failed || []).includes(u)) ? "남은 사람에게서는 답을 받지 못했어요." : "답을 세 번 잇달아 받지 못해 멈췄어요. 다시 누르면 다른 사람부터 물어요.") : stop.reason === "usage_limit" ? "Claude 사용량을 다 썼어요. 사용량이 다시 찬 뒤에 이어서 물을 수 있어요." : stop.code === "prompt_too_large" ? "질문이나 자료가 너무 길어요. 줄여서 새 설문을 만들어 주세요." : errorText(stop);
@@ -482,11 +558,28 @@ function renderResult() {
   }));
   paintResult();
 }
+const freshDigest = (s) => !!s.digest && s.digest.of === digestKey(s);
+/** 결과 옆의 '한눈에 보기'. 설문이 끝나면 저절로 채워지고, 그 전이나 보기를 고친 뒤에는 버튼으로 다시 받는다. */
+function paintDigest() {
+  const s = flow.sv, busy = !!talk.ctl, live = sv.live !== null, can = !busy && canDigest(s), d = s.digest, text = live ? sv.live : d && d.text;
+  const lost = !live && sv.lost && sv.lost[0] === s && `요약을 받지 못했어요. ${sv.lost[1]}`, old = !live && d && !freshDigest(s) && "답이나 보기가 바뀌기 전의 요약이에요.";
+  const note = live ? "" : [old, lost].filter(Boolean).join(" ") || (d ? `${d.part ? "답이 많아 보기마다 고르게 일부만 읽었어요. " : ""}Claude가 쓴 요약이라, 중요한 내용은 ${closedQs(s).length ? "보기를 눌러 " : ""}원래 답을 확인해 주세요.` : "");
+  const hint = live ? "답을 읽고 있어요…" : can ? "결과를 읽고 짧게 요약해 드려요." : "설문이 끝나면 여기에 결과를 요약해 드려요.", go = can ? `${d ? "다시 " : askable(s).length ? "지금까지의 답 " : ""}요약하기 · Claude 1회` : "";
+  const drawn = JSON.stringify([text, note, hint, go]);
+  if (sv.drawn === drawn) return; // 답이 올 때마다 다시 그리면 끌어 고른 글이 풀리고, 화면 낭독기가 같은 말을 되풀이한다
+  sv.drawn = drawn;
+  $("rs-digest").classList.toggle("idle", !text && !live && !can);
+  $("dg-out").replaceChildren(...(text ? summaryNodes(text, "h3") : [h("p", { class: "caption", text: hint })]));
+  $("dg-note").textContent = note;
+  $("dg-go").hidden = !go;
+  $("dg-go").textContent = go;
+}
 /** 답이 올 때마다: 막대와 숫자, 진행, 버튼만 바꾼다. 읽던 자리와 누르던 버튼은 그대로 있다. */
 function paintResult() {
   const s = flow.sv;
   if (flow.step !== "result" || !s || !s.started) return;
   for (const f of sv.paint) f();
+  paintDigest();
   const n = answeredBy(s).length, rest = askable(s).length, left = unsorted(s).length, busy = !!talk.ctl && talk.where === "rs", main = $("rs-main"), second = $("rs-second"), word = downloads && n > 0;
   const got = sv.from ? n - sv.from.n : 0, min = got >= 3 ? Math.ceil(((sv.from.all - got) * (Date.now() - sv.from.at)) / got / 60000) : 0;
   $("rs-meta").textContent = `가상의 팬 ${s.people.length}명 중 ${n}명이 답했어요(실제 팬의 비율이 아니에요).`;
@@ -504,7 +597,7 @@ function paintResult() {
   $("rs-copy").hidden = busy || !n || main.onclick === copySurvey || (!second.hidden && !lost); // 아래 줄의 버튼은 둘까지만. 저장하지 못했으면 복사할 수 있어야 한다
   $("rs-note").setAttribute("aria-live", busy ? "off" : "polite"); // 답이 올 때마다 읽어 주지 않게
   $("rs-note").textContent = busy ? `${lost ? "답을 저장하지 못하고 있어요. " : ""}Claude ${fmt(s.calls)}회${min ? ` · ${min}분쯤 남음` : ""} · 화면을 닫으면 멈춰요`
-    : [sv.note || (bare && n >= SV.first ? "아직 보기를 만들지 못했어요." : left > 0 ? `${left}명의 답을 아직 보기로 나누지 못했어요.` : rest > 0 && s.questions.some((q) => q.at) && "보기에 고칠 것이 있으면 고친 뒤 이어서 물어보세요."), lost ? "답을 저장하지 못했어요. 화면을 닫기 전에 표로 복사해 두세요." : s.local && "이 브라우저에만 저장돼 있어요."].filter(Boolean).join(" ") || (closedQs(s).length ? "보기를 누르면 그렇게 나눈 답을 볼 수 있어요." : "");
+    : [sv.note || (newerOf(s) ? "다른 창에서 바뀐 것이 있어요. 홈에서 다시 열면 보여요." : bare && n >= SV.first ? "아직 보기를 만들지 못했어요." : left > 0 ? `${left}명의 답을 아직 보기로 나누지 못했어요.` : rest > 0 && s.questions.some((q) => q.at) && "보기에 고칠 것이 있으면 고친 뒤 이어서 물어보세요."), lost ? "답을 저장하지 못했어요. 화면을 닫기 전에 표로 복사해 두세요." : s.local && "이 브라우저에만 저장돼 있어요."].filter(Boolean).join(" ") || (s.digest ? (matchMedia("(max-width: 1099px)").matches ? "결과 요약은 맨 위에 있어요." : "") : closedQs(s).length ? "보기를 누르면 그렇게 나눈 답을 볼 수 있어요." : "");
 }
 
 /** 보기 고치기. 참가자는 보기를 본 적이 없으므로 다시 묻지 않고, 그 질문의 답만 새 보기로 다시 나눈다. */
@@ -589,6 +682,7 @@ function surveyBlocks(s, pics) {
     { s: "Meta", text: `${when(s.created)} 시작 · ${s.people.length}명 중 ${who.length}명 답함 · 질문 ${s.questions.length}개` },
     { s: "Note", text: `가상의 팬에게 물은 설문입니다. 응답자는 보기를 보지 않고 말로 답했고, 그 말을 다른 Claude가 보기로 나누었습니다.${s.questions.some((q) => q.at) ? " 보기는 받은 답을 듣고 정했습니다." : ""} 사람 수는 가상의 응답자를 센 것이며 실제 팬의 비율이 아닙니다. 구매율 같은 수치의 근거로 쓰지 않습니다.` },
     { s: "H1", text: "누구에게 물었나" }, { table: [...SURVEY_CHARTS.map((c) => [c.title, mix(c)]), [`${PRESET.subject}를 아는 정도`, [{ text: AWARE[s.level] }]]] },
+    ...(s.digest ? [{ s: "H1", text: "한눈에 보기" }, ...summaryLines(s.digest.text).map((l) => ({ keep: l.head, runs: [{ text: l.text, b: l.head }] })), { s: "Meta", text: `Claude가 답을 읽고 쓴 요약입니다.${!freshDigest(s) ? " 답이나 보기가 바뀌기 전에 쓴 것입니다." : ""}${s.digest.part ? " 답이 많아 보기마다 고르게 일부만 읽었습니다." : ""}` }] : []),
     ...(s.cards.length ? [{ s: "H1", text: "먼저 보여 준 자료" }] : []),
     ...s.cards.flatMap((c) => [{ s: "Ask", keep: true, runs: [{ text: c.title, b: true }] }, { text: c.body }, c.image && pics.has(c.image.id) && { image: pics.get(c.image.id), alt: `자료 이미지: ${c.title}` }, c.image && { s: "Label", text: [c.image.from && `사진: ${c.image.from}`, seenText(c.image)].filter(Boolean).join(" · ") }]),
     { s: "H1", text: "질문별 결과" },
@@ -622,5 +716,6 @@ function startSurvey() {
   $("sv-all").addEventListener("click", () => runSurvey());
   $("rs-stop").addEventListener("click", () => talk.ctl && talk.ctl.abort());
   $("rs-copy").addEventListener("click", copySurvey);
+  $("dg-go").addEventListener("click", () => runSurvey(0, false, true));
   loadShelf();
 }

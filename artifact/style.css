@@ -44,6 +44,9 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .old-link { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
 .btn:hover { border-color: var(--primary); }
 .btn.primary { min-height: 48px; padding: 8px 24px; background: var(--primary); color: var(--on-primary); border-color: transparent; font-size: 16px; font-weight: 600; }
+.btn.quiet { border-color: transparent; background: none; color: var(--muted); }
+.btn.quiet:hover, .btn.quiet[data-armed] { color: var(--ink); }
+.btn.quiet[data-armed] { border-color: var(--line); }
 .btn:disabled { opacity: 0.45; cursor: default; border-color: var(--line); }
 ::selection { background: color-mix(in srgb, var(--primary) 35%, transparent); }
 .mini { min-height: 32px; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font: 500 13px/1.5 var(--font); letter-spacing: 0; cursor: pointer; }
@@ -233,6 +236,12 @@ progress::-webkit-progress-bar { background: var(--raised); }
 progress::-webkit-progress-value { background: var(--chart); transition: width var(--enter); }
 progress::-moz-progress-bar { background: var(--chart); }
 .results { display: flex; flex-direction: column; gap: 32px; }
+/* 결과: 넓으면 오른쪽에 요약, 좁으면 결과 위에 요약 */
+#view-result { max-width: 640px; }
+.res-grid { display: grid; gap: 32px; }
+.digest { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 20px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.digest h3 { margin-top: 12px; }
+.digest h3:first-child { margin-top: 0; }
 .res { width: 100%; min-height: 44px; display: grid; grid-template-columns: minmax(0, 14em) minmax(0, 1fr) 3.5em; align-items: center; gap: 4px 16px; padding: 8px; border: 0; border-radius: var(--r-sm); background: none; text-align: left; font: 400 14px/1.5 var(--font); cursor: pointer; transition: background-color var(--state); }
 .res:hover:not(:disabled) { background: var(--surface); }
 .res:disabled { color: var(--muted); cursor: default; }
@@ -330,10 +339,15 @@ progress::-moz-progress-bar { background: var(--chart); }
 .tour-nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
 
 @media (min-width: 1100px) { /* 옆 칸은 스크롤해도 제자리에 있다 */
+  #view-result { max-width: 1040px; }
+  .res-grid { grid-template-columns: minmax(0, 1fr) 376px; gap: 24px; align-items: start; }
+  .res-grid > .results { grid-area: 1 / 1; }
+  .digest { position: sticky; top: calc(var(--bar) + 24px); max-height: calc(100dvh - var(--bar) - 144px); overflow-y: auto; } /* 칸 끝에서 더 굴리면 화면이 이어서 움직인다 */
   .side { display: flex; position: sticky; inset: auto; top: calc(var(--bar) + 24px); align-self: start; width: auto; height: auto; max-height: calc(100dvh - var(--bar) - 48px); }
   .side-close { display: none; }
 }
 @media (max-width: 1099px) { /* 옆 칸은 입력칸 위의 버튼으로 여는 창이 된다 */
+  .digest.idle { display: none; }
   .view.wide { max-width: 720px; }
   .talk-grid { grid-template: "main" 1fr / minmax(0, 1fr); }
   .tools { display: flex; }

@@ -122,6 +122,7 @@ function openCard(c, force) {
     return cardNote("저장하지 않은 내용이 있어요. 버리고 넘어가려면 한 번 더 누르세요.");
   }
   Object.assign(edit, { id: c ? c.id : null, image: (c && c.image) || null, file: null, armed: null });
+  if ($("cd-delete").calm) $("cd-delete").calm(); // 앞 카드에서 한 번 누른 것이 이 카드를 지우지 않게
   $("cd-title").value = c ? String(c.title || "") : "";
   $("cd-body").value = c ? String(c.body || "") : "";
   $("cd-known").value = String((c && c.known) || 0);

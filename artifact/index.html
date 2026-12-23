@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TWS 일본 팬 패널 v2</title>
-<meta name="claude:search" content="가상의 일본 팬과 1:1 인터뷰나 좌담회를 하고, 수십~수백 명에게 설문하는 리서치 도구. 대화는 사람 고르기, 대화, 정리의 세 단계다. 대화 화면은 가운데가 채팅, 왼쪽이 보여 줄 자료 카드, 오른쪽이 물어볼 질문이다. 설문은 질문을 직접 쓰거나 주제와 개수로 추천받고, 말로 받은 답을 듣고 보기를 만들어 막대로 센다. 보기는 나중에 고쳐 다시 나눌 수 있다. 답은 한국어로 보이고 일본어 원문으로 바꿔 볼 수 있으며, Word 문서로 받는다. 주소 끝에 #v1 을 붙이면 구버전이 열린다. 검은 바탕에 라벤더 포인트. 가상 패널, FGD, 심층 인터뷰, 설문조사.">
+<meta name="claude:search" content="가상의 일본 팬과 1:1 인터뷰나 좌담회를 하고, 여러 명(20~300명)에게 설문하는 리서치 도구. 대화는 사람 고르기, 대화, 정리의 세 단계다. 대화 화면은 가운데가 채팅, 왼쪽이 보여 줄 자료 카드, 오른쪽이 물어볼 질문이다. 설문은 질문을 직접 쓰거나 주제와 개수로 추천받고, 말로 받은 답을 듣고 보기를 만들어 막대로 센다. 보기는 나중에 고쳐 다시 나눌 수 있다. 답은 한국어로 보이고 일본어 원문으로 바꿔 볼 수 있으며, Word 문서로 받는다. 주소 끝에 #v1 을 붙이면 구버전이 열린다. 검은 바탕에 라벤더 포인트. 가상 패널, FGD, 심층 인터뷰, 설문조사.">
 <meta name="color-scheme" content="dark">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://unpkg.com/pretendard-jp@1.3.9/dist/web/variable/pretendardvariable-jp-dynamic-subset.css">
@@ -40,7 +40,7 @@
       </button>
       <button type="button" id="go-survey" class="choice">
         <svg viewBox="0 0 240 120" aria-hidden="true"><circle class="f1" cx="32" cy="24" r="10"/><path class="f1" d="M14 52a18 18 0 0 1 36 0z"/><circle class="f4" cx="68" cy="24" r="10"/><path class="f4" d="M50 52a18 18 0 0 1 36 0z"/><circle class="f5" cx="32" cy="80" r="10"/><path class="f5" d="M14 108a18 18 0 0 1 36 0z"/><circle class="f1" cx="68" cy="80" r="10"/><path class="f1" d="M50 108a18 18 0 0 1 36 0z"/><rect class="f2" x="112" y="20" width="112" height="16" rx="8"/><rect class="f5" x="112" y="20" width="88" height="16" rx="8"/><rect class="f2" x="112" y="52" width="112" height="16" rx="8"/><rect class="f5" x="112" y="52" width="52" height="16" rx="8"/><rect class="f2" x="112" y="84" width="112" height="16" rx="8"/><rect class="f5" x="112" y="84" width="28" height="16" rx="8"/></svg>
-        <b>수백 명에게 설문하기</b><span>말로 답을 듣고, 보기로 나눠 세요.</span>
+        <b>여러 명에게 설문하기</b><span>말로 답을 듣고, 보기로 나눠 세요.</span>
       </button>
     </div>
     <section id="resume" class="stack" hidden>
@@ -133,11 +133,19 @@
     <div class="bar" id="sv-bar"><p id="sv-note" class="caption" role="status"></p><button type="button" id="sv-all" class="btn"></button><button type="button" id="sv-go" class="btn primary"></button></div>
   </section>
 
-  <section id="view-result" class="view narrow" hidden>
+  <section id="view-result" class="view" hidden>
     <h1 id="rs-title"></h1>
     <p id="rs-meta" class="lead"></p>
     <progress id="rs-bar" aria-label="답한 사람" value="0"></progress>
-    <div id="rs-list" class="results"></div>
+    <div class="res-grid">
+      <section id="rs-digest" class="digest idle" aria-labelledby="dg-title">
+        <h2 id="dg-title">한눈에 보기</h2>
+        <div id="dg-out" class="insight"></div>
+        <p id="dg-note" class="caption" role="status"></p>
+        <button type="button" id="dg-go" class="btn" hidden></button>
+      </section>
+      <div id="rs-list" class="results"></div>
+    </div>
     <div class="bar"><p id="rs-note" class="caption" role="status"></p><button type="button" id="rs-stop" class="btn">멈추기</button><button type="button" id="rs-copy" class="btn">표로 복사하기</button><button type="button" id="rs-second" class="btn"></button><button type="button" id="rs-main" class="btn primary"></button></div>
   </section>
 

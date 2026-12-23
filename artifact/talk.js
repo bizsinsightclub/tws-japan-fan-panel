@@ -15,7 +15,7 @@ const JA_TIER = { "학생": "学生", "중소": "中小企業", "중견": "中�
 
 // ctl: 답을 받는 동안만 있다. where: 그때 일을 시킨 화면(tk 대화, wr 정리). asking: 지금 묻는 중인 준비한 질문. stuck: 답을 거절당한 참가자
 // unsaved: 저장소에 아직 못 넣은 대화(id → 기록). 화면이 열려 있는 동안 홈 목록에 남겨 잃어버리지 않게 한다
-const talk = { ctl: null, sessions: [], where: "tk", asking: null, stuck: null, sent: [], unsaved: new Map(), saving: new Map(), draft: null }; // unsaved: 저장하지 못한 대화, saving: 저장했지만 목록에 아직 안 온 대화, draft: 시작 전에 두고 온 질문, sent: 마지막 호출에 함께 보낸 사진의 id
+const talk = { ctl: null, sessions: [], where: "tk", asking: null, stuck: null, sent: [], unsaved: new Map(), writes: new Map(), saving: new Map(), draft: null }; // unsaved: 저장하지 못한 대화, saving: 저장했지만 목록에 아직 안 온 대화, draft: 시작 전에 두고 온 질문, sent: 마지막 호출에 함께 보낸 사진의 id
 
 // ── 참가자에게 주는 지침 ────────────────────────────────────────────────────
 // CLAUDE.md 4-C 의 과잉 협조 방지 문구("下に書かれていること…作りません", "企画や商品…むやみに褒めません")와 가설 블라인드를 지킨다: 조사 목적은 어디에도 쓰지 않는다.
@@ -196,7 +196,7 @@ ${SUMMARY_COMMON}`;
 // ponytail: 대화 하나를 문서 하나에 통째로 담는다. 문서 상한은 256KB 이고 질문 수 상한이 그 안에 들어오게 막는다.
 // 더 긴 대화가 필요해지면 발언을 sessions/<id>/turns 하위 문서로 나눈다.
 const hereOf = (s) => s.people.map((u) => byId.get(u)).filter(Boolean);
-const plainSession = ({ queue, unsaved, ...data }) => structuredClone(data);
+const plainSession = ({ unsaved, ...data }) => structuredClone(data);
 const sessionTitle = (s) => (s.mode === "fgd" ? String(s.topic || s.title || "좌담회") : byId.has(s.people[0]) ? `${nameOf(byId.get(s.people[0]))} 님과 1:1` : String(s.title || "1:1"));
 const askedCount = (s) => (s.turns || []).filter((t) => t.kind === "q").length;
 function sessionStatus(s) {
@@ -268,7 +268,7 @@ function leaveSession() {
   stashTyped();
   s.questions = s.questions.filter((q) => q.text.trim());
   const state = (d) => JSON.stringify([!!d.aiMod, plannedOf(d).map((q) => [q.text, q.cardId || null, !!q.asked])]);
-  if (!was || state(was) !== state(s)) saveSession(s);
+  if (was && state(was) !== state(s)) saveSession(s); // 저장된 것이 없으면 다른 창에서 지운 대화다
 }
 /** 열려 있던 대화를 놓는다(기록은 홈에 남는다). 적어 둔 질문은 새 대화가 이어받는다. */
 function dropSession() {
@@ -281,18 +281,27 @@ function dropSession() {
 }
 
 const UNSAVED = "이 대화를 저장하지 못했어요. 화면을 닫으면 사라질 수 있으니 정리 단계에서 Word로 받아 두세요.";
+const gone = new Set(); // 지우는 중이거나 지운 기록. 목록에 보이지 않고, 저장도 하지 않는다(다시 저장하면 되살아난다)
 function saveSession(s) {
+  if (gone.has(s.id)) return;
   s.updated = new Date().toISOString();
   const { id, ...data } = plainSession(s);
   const lost = () => { s.unsaved = true; talk.unsaved.set(id, { id, ...data }); if (flow.session === s && flow.step === "talk" && !talk.ctl) renderComposer(); };
   if (!db) return lost();
   talk.saving.set(id, { id, ...data });
-  s.queue = (s.queue || Promise.resolve()).then(() => db.doc("sessions/" + id).set(data)).then(() => { s.unsaved = false; talk.unsaved.delete(id); }, lost);
+  talk.writes.set(id, (talk.writes.get(id) || Promise.resolve()).then(() => db.doc("sessions/" + id).set(data)).then(() => { s.unsaved = false; talk.unsaved.delete(id); }, lost));
+}
+async function eraseSession(doc) {
+  await talk.writes.get(doc.id); // 쓰고 있던 것이 지운 뒤에 도착하면 되살아난다
+  try { if (db) await db.doc("sessions/" + doc.id).delete(); } catch (e) { if (!talk.unsaved.has(doc.id) || talk.sessions.some((d) => d.id === doc.id)) throw e; } // 저장한 적이 없는 대화는 화면에서만 지운다
+  talk.unsaved.delete(doc.id);
+  talk.saving.delete(doc.id);
+  talk.sessions = talk.sessions.filter((d) => d.id !== doc.id);
 }
 /** 홈에 보일 대화: 지금 열려 있는 것, 저장 못 한 것, 저장소에 있는 것 */
 function sessionList() {
   const cur = flow.session, seen = new Set();
-  return [...(cur && (cur.turns.length || talk.ctl) ? [cur] : []), ...talk.unsaved.values(), ...talk.saving.values(), ...talk.sessions].filter((d) => !seen.has(d.id) && seen.add(d.id));
+  return [...(cur && (cur.turns.length || talk.ctl) ? [cur] : []), ...talk.unsaved.values(), ...talk.saving.values(), ...talk.sessions].filter((d) => !gone.has(d.id) && !seen.has(d.id) && seen.add(d.id));
 }
 
 /** 저장소가 연결되면 app.js 가 부른다 */
@@ -1009,7 +1018,8 @@ function act() {
 // ── 3 정리 ───────────────────────────────────────────────────────────────────
 const lastSummary = (s) => s.turns.filter((t) => t.kind === "summary").pop();
 const summaryLines = (text) => String(text).split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => ({ text: l, head: /^\d+[).]/.test(l) && l.length < 40 }));
-const paintSummary = (text) => $("wr-out").replaceChildren(...summaryLines(text).map((l) => (l.head ? h("h2", { text: l.text }) : h("p", { text: l.text }))));
+const summaryNodes = (text, tag) => summaryLines(text).map((l) => h(l.head ? tag : "p", { text: l.text }));
+const paintSummary = (text) => $("wr-out").replaceChildren(...summaryNodes(text, "h2"));
 
 function renderWrap() {
   const s = flow.session;

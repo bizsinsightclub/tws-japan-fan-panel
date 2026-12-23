@@ -174,16 +174,43 @@ function refreshSheet() {
 // ── 홈 ───────────────────────────────────────────────────────────────────────
 function renderHome() {
   const list = pastList();
-  const drafts = [flow.mode && !flow.session && !(flow.sv && flow.sv.started) && flow.far >= 1 && [flow, () => go(steps()[1][0])], talk.draft && [talk.draft.flow, openDraft]].filter((d) => d && seatsOf(d[0]).length); // 시작하지 않고 홈에 온 질문, 그 전에 두고 온 질문
+  const drafts = [flow.mode && !flow.session && !(flow.sv && flow.sv.started) && flow.far >= 1 && [flow, () => go(steps()[1][0]), () => { flow = blankFlow(null); }], talk.draft && [talk.draft.flow, openDraft, () => { talk.draft = null; }]].filter((d) => d && seatsOf(d[0]).length); // 시작하지 않고 홈에 온 질문, 그 전에 두고 온 질문
   $("resume").hidden = !list.length && !drafts.length;
-  $("resume-list").replaceChildren(...drafts.map(([f, open]) => h("li", {}, h("button", { type: "button", class: "row", onclick: open },
-    h("span", { class: "row-text" }, h("span", { class: "nm", text: "쓰던 질문으로 돌아가기" }), h("span", { class: "row-meta", text: `${f.mode === "survey" ? `설문 ${seatsOf(f).length}명` : f.mode === "fgd" ? `좌담회 ${seatsOf(f).length}명` : `${nameOf(seatsOf(f)[0])} 님과 1:1`} · 아직 시작 전` })), h("span", { class: "go", "aria-hidden": "true", text: "→" })))), ...list.slice(0, 5).map(pastRow));
+  $("resume-list").replaceChildren(...drafts.map(([f, open, drop]) => h("li", {}, h("button", { type: "button", class: "row", onclick: open },
+    h("span", { class: "row-text" }, h("span", { class: "nm", text: "쓰던 질문으로 돌아가기" }), h("span", { class: "row-meta", text: `${f.mode === "survey" ? `설문 ${seatsOf(f).length}명` : f.mode === "fgd" ? `좌담회 ${seatsOf(f).length}명` : `${nameOf(seatsOf(f)[0])} 님과 1:1`} · 아직 시작 전` })), h("span", { class: "go", "aria-hidden": "true", text: "→" })), deleteButton(() => afterErase(drop), "쓰던 질문"))), ...list.slice(0, 5).map(pastRow));
   $("resume-all").hidden = list.length <= 5;
   $("resume-all").textContent = `지난 기록 ${list.length}개 모두 보기`;
 }
 /** 지난 대화와 설문을 새것부터 */
 const pastList = () => [...sessionList(), ...surveyList()].sort((a, b) => String(b.updated || b.created).localeCompare(String(a.updated || a.created)));
-const pastRow = (doc) => (doc.started ? surveyRow(doc) : sessionRow(doc));
+function pastRow(doc) {
+  const li = doc.started ? surveyRow(doc) : sessionRow(doc);
+  li.append(deleteButton(() => erasePast(doc), [...li.querySelectorAll(".nm, .row-meta")].map((x) => x.textContent).join(", ")));
+  return li;
+}
+/** 지난 대화나 설문을 저장소에서 지운다. 줄은 바로 없애고, 막히면 되돌린다. 지금 열려 있던 것이면 화면에서도 놓는다. */
+async function erasePast(doc) {
+  const isOpen = () => [flow.session, flow.sv].some((s) => s && s.id === doc.id);
+  if (db === undefined && !doc.local) throw { say: "저장소에 연결하는 중이에요. 잠시 뒤 다시 눌러 주세요." };
+  if (isOpen() && talk.ctl) throw { say: "답을 받는 중이에요. 멈춘 뒤에 지워 주세요." };
+  afterErase(() => gone.add(doc.id));
+  try { await (doc.started ? eraseSurvey(doc) : eraseSession(doc)); } catch (e) {
+    gone.delete(doc.id);
+    saveHeld(); // 지우는 동안 쓰지 못한 답
+    if (flow.step === "home") afterErase();
+    throw e;
+  }
+  if (isOpen()) { flow = blankFlow(null); $("tk-input").value = ""; } // 지우는 사이에 다른 것을 시작했으면 그대로 둔다
+}
+/** 줄을 없애고 다시 그린 뒤, 초점을 그 자리에 온 줄로 옮긴다(누르던 버튼은 사라진다). */
+function afterErase(drop = () => {}) {
+  const li = document.activeElement.closest(".rows > li"), at = li ? [...li.parentNode.children].indexOf(li) : 0;
+  drop();
+  renderHome();
+  refreshSheet();
+  const open = $("sheet").open, rows = (open ? $("sheet-body") : $("resume-list")).querySelectorAll(".row");
+  (rows[Math.min(at, rows.length - 1)] || (open ? $("sheet").querySelector("[data-close]") : $("go-one"))).focus();
+}
 function sessionRow(doc) {
   const last = (doc.turns || []).filter((t) => t.kind === "say").pop();
   return h("li", {}, h("button", { type: "button", class: "row", onclick: () => { $("sheet").close(); openSession(doc); } },
@@ -579,14 +606,21 @@ function renderSaveState(message) {
   if (message != null) $("save-note").textContent = message;
 }
 
-/** 한 번 더 눌러야 지운다 */
-function deleteButton(act) {
+/** 한 번 더 눌러야 지운다. name: 목록에서 무엇을 지우는 버튼인지 화면 낭독기가 읽을 이름 */
+function deleteButton(act, name) {
+  const say = (text) => { del.textContent = text; if (name) del.setAttribute("aria-label", `${name} ${text}`); };
   const del = btn("삭제", async () => {
-    if (del.dataset.armed) { del.disabled = true; try { await act(); } catch (e) { del.disabled = false; toast("삭제하지 못했어요. 잠시 뒤 다시 눌러 주세요."); } return; }
+    if (del.dataset.armed) {
+      del.disabled = true;
+      try { await act(); } catch (e) { del.disabled = false; toast((e && e.say) || (e && e.code === "invalid_argument" ? "지울 수 없어요. 이 화면을 만든 사람과 편집할 수 있는 사람만 지울 수 있어요." : "삭제하지 못했어요. 잠시 뒤 다시 눌러 주세요.")); }
+      return;
+    }
     del.dataset.armed = "1";
-    del.textContent = "정말 삭제";
-    setTimeout(() => { delete del.dataset.armed; del.textContent = "삭제"; }, 4000);
+    say("정말 삭제");
+    setTimeout(del.calm, 4000);
   });
+  del.calm = () => { delete del.dataset.armed; say("삭제"); };
+  if (name) { del.classList.add("quiet"); say("삭제"); }
   return del;
 }
 
@@ -675,7 +709,7 @@ async function start(saved) {
   $("go-one").addEventListener("click", () => begin("1on1"));
   $("go-group").addEventListener("click", () => begin("fgd"));
   $("go-survey").addEventListener("click", () => begin("survey"));
-  $("resume-all").addEventListener("click", () => openSheet("지난 기록", () => [h("ul", { class: "rows" }, pastList().map(pastRow))]));
+  $("resume-all").addEventListener("click", () => openSheet("지난 기록", () => [pastList().length ? h("ul", { class: "rows" }, pastList().map(pastRow)) : h("p", { text: "지난 기록이 없어요." })]));
   $("pp-size").addEventListener("change", (e) => { state.size = +e.target.value; update(); });
   $("reroll").addEventListener("click", () => { state.seed = state.seed >= 9999 ? 1 : state.seed + 1; flow.off = []; update(); });
   $("pp-all").addEventListener("click", openDrawn);
